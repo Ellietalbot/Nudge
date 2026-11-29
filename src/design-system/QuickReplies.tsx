@@ -22,7 +22,7 @@ import { focusRing, fontFamily, hitSlopFor, palette, shadow, space, step as getS
 
 const MAX_REPLIES = 3;
 const MIN_HEIGHT = 56;
-const PRESS = '#D3CCBF';
+const PRESS = '#D1D5DB';
 
 export type QuickReply = {
   label: string;
@@ -72,8 +72,8 @@ function ReplyPill({ reply, onPick }: { reply: QuickReply; onPick: (label: strin
       ]}
     >
       {Icon ? (
-        <View style={[styles.iconCircle, { backgroundColor: s?.bg ?? '#E2EFEF' }]}>
-          <Icon size={18} color={s?.fg ?? '#2B5C5C'} />
+        <View style={[styles.iconCircle, { backgroundColor: s?.bg ?? '#DDF0E3' }]}>
+          <Icon size={18} color={s?.fg ?? '#1D6B37'} />
         </View>
       ) : null}
       <Text variant="chip" style={[styles.label, s && styles.forwardLabel]}>{reply.label}</Text>

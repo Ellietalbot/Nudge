@@ -19,7 +19,7 @@ import { Text } from "./Text";
 import { palette, radius, space, status } from "./tokens";
 import { useReduceMotion } from "./useReduceMotion";
 
-const dashedEdge = "rgba(0, 54, 98, 0.18)";
+const dashedEdge = "rgba(17, 24, 39, 0.18)";
 
 // ── Empty state ───────────────────────────────────────────────────────────────
 
@@ -97,7 +97,7 @@ export function ErrorState({
       </Text>
       <Text
         variant="reading"
-        color={palette.navyMuted}
+        color={palette.navy}
         align="center"
         style={styles.body}
       >
@@ -223,7 +223,6 @@ const styles = StyleSheet.create({
   },
   empty: {
     backgroundColor: palette.paper,
-    borderStyle: "dashed",
     borderColor: dashedEdge,
   },
   error: {
@@ -232,7 +231,7 @@ const styles = StyleSheet.create({
   },
   thinking: {
     backgroundColor: palette.paper,
-    borderColor: "rgba(0, 54, 98, 0.08)",
+    borderColor: "rgba(17, 24, 39, 0.08)",
   },
   illustration: { marginBottom: space[5] },
   title: { marginBottom: space[2] },
@@ -243,7 +242,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.xl,
     backgroundColor: palette.paper,
     borderWidth: 1.5,
-    borderColor: "rgba(0, 54, 98, 0.08)",
+    borderColor: "rgba(17, 24, 39, 0.08)",
   },
   skeletonRow: { flexDirection: "row", alignItems: "center", gap: space[3] },
   skeletonLines: { flex: 1, gap: space[2] },

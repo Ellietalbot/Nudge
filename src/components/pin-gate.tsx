@@ -1,5 +1,12 @@
 import { Screen } from "@/components/screen";
-import { Button, PinPad, Text, type PinPadState } from "@/design-system";
+import {
+  BackLink,
+  Button,
+  PinPad,
+  Text,
+  type PinPadState,
+} from "@/design-system";
+import { goHome } from "@/lib/go-home";
 import { useFocusEffect } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import { useCallback, useEffect, useState } from "react";
@@ -8,7 +15,7 @@ import { Alert, View } from "react-native";
 const MAX_TRIES = 5;
 const LOCK_MS = 60_000;
 
-// Kept outside the component so leaving the tab and coming back doesn't
+// Kept outside the component so leaving Grown-ups and coming back doesn't
 // reset the count or the lockout. Restarting the app does; that's fine for a
 // convenience lock (FR11).
 let triesLeft = MAX_TRIES;
@@ -137,6 +144,7 @@ export default function PinGate({ onUnlock }: { onUnlock: () => void }) {
 
   return (
     <Screen>
+      <BackLink label="Home" onPress={goHome} />
       <View style={{ flex: 1, justifyContent: "center", gap: 16 }}>
         <PinPad
           title={mode === "enter" ? "Grown-ups" : "Set a PIN"}

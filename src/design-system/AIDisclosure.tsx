@@ -68,21 +68,23 @@ function CompactLine({ onMore }: { onMore?: () => void }) {
   return (
     <View style={styles.compact}>
       <View style={styles.compactInfo} accessible accessibilityLabel={COMPACT_LINE}>
-        <IconInfo size={18} color={palette.navyMuted} />
-        <Text variant="label" color={palette.navyMuted} align="center">{COMPACT_LINE}</Text>
+        <IconInfo size={16} color={palette.navyMuted} />
+        <Text variant="caption" color={palette.navyMuted} align="center">{COMPACT_LINE}</Text>
       </View>
-      <Pressable
-        onPress={onMore}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        hitSlop={hitSlopFor(24)}
-        accessibilityRole="button"
-        accessibilityLabel="What's that?"
-        accessibilityHint="Tells you more about Nudge"
-        style={({ pressed }) => [styles.more, { opacity: pressed ? 0.7 : 1 }, focused && focusRing]}
-      >
-        <Text variant="label" style={styles.moreText}>What's that?</Text>
-      </Pressable>
+      {onMore && (
+        <Pressable
+          onPress={onMore}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          hitSlop={hitSlopFor(24)}
+          accessibilityRole="button"
+          accessibilityLabel="What's that?"
+          accessibilityHint="Tells you more about Nudge"
+          style={({ pressed }) => [styles.more, { opacity: pressed ? 0.7 : 1 }, focused && focusRing]}
+        >
+          <Text variant="label" style={styles.moreText}>What's that?</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -100,7 +102,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space[6],
     paddingVertical: 28,
   },
-  face: { width: 84, height: 84, borderRadius: 26, backgroundColor: '#B0D4D4', alignItems: 'center', justifyContent: 'center' },
+  face: { width: 84, height: 84, borderRadius: 26, backgroundColor: '#3C9A57', alignItems: 'center', justifyContent: 'center' },
   heading: { marginVertical: 14 },
   list: { alignSelf: 'stretch', gap: space[3] },
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: space[3] },

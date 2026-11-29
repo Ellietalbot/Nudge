@@ -1,13 +1,14 @@
 /**
  * Chat pieces for talking with Nudge.
- *   NudgeAvatar      Nudge's flat face (teal square, navy sprout). Decorative.
- *   NudgeBubble      lavender, tail top-left, face beside the first message in a run
+ *   NudgeAvatar      Nudge's robot face, ink on a white square. Decorative.
+ *   NudgeBubble      pale blue, tail top-left, face beside the first message in a run
  *   ChildBubble      navy with white words, tail top-right, on the right
  *   PhotoBubble      the child's photo, navy, on the right
- *   TypingIndicator  three lavender dots that gently bounce (still when Reduce Motion is on)
- *   StepDivider      flat chapter divider when the chat moves to a new step. Not tappable.
+ *   TypingIndicator  three blue dots that gently bounce (still when Reduce Motion is on)
+ *   StepDivider      chapter card when the chat moves to a new step: the step's robot pose,
+ *                    its name and sentence starter. Not tappable.
  *
- * Nudge's bubble is always lavender. Celebrate with words (a PraisePill inside), never
+ * Nudge's bubble is always pale blue. Celebrate with words (a PraisePill inside), never
  * with a different bubble colour. Nothing here is tappable except the Read to me button,
  * so nothing here has a press shadow.
  */
@@ -15,18 +16,18 @@ import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 
 import { IconCamera } from './icons';
-import { NudgeFace } from './NudgeFace';
+import { Illustration, stepPose } from './Illustration';
 import { ReadAloudButton } from './ReadAloudButton';
 import { stepIcon } from './stepIcons';
 import { Text } from './Text';
 import { useReduceMotion } from './useReduceMotion';
-import { childBubble, fontFamily, nudgeBubble, palette, space, step as getStep, type StepId } from './tokens';
+import { childBubble, fontFamily, hairline, nudgeBubble, palette, radius, space, step as getStep, type StepId } from './tokens';
 
 const BUBBLE_RADIUS = 22;
 const TAIL_RADIUS = 6;
-const AVATAR = 40;
-const DOT = '#7D75D6';
-const DIVIDER_LINE = '#D3CCBF';
+const AVATAR = 48;
+const DOT = palette.blue; // 5.7:1 on Nudge's pale blue bubble
+const DIVIDER_LINE = '#D1D5DB';
 
 /** Flattens string/number children (including nested elements) into plain text for screen readers. */
 export function plainText(node: React.ReactNode): string {
@@ -44,7 +45,7 @@ export function plainText(node: React.ReactNode): string {
 export function NudgeAvatar() {
   return (
     <View style={styles.avatar} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <NudgeFace size={28} />
+      <Illustration name="robotFace" size={34} color={palette.navy} />
     </View>
   );
 }
@@ -168,28 +169,25 @@ export function TypingIndicator() {
 /** Chapter divider: a line either side, the step colour in a circle, navy words on cream. */
 export function StepDivider({ stepId }: { stepId: StepId }) {
   const s = getStep(stepId);
-  const Icon = stepIcon[stepId];
   return (
     <View
-      style={styles.divider}
+      style={[styles.chapter, { backgroundColor: s.pale }]}
       accessible
-      accessibilityRole="none"
-      accessibilityLabel={`Step ${s.num}: ${s.label}`}
+      accessibilityRole="header"
+      accessibilityLabel={`Step ${s.num} of 5: ${s.label}`}
     >
-      <View style={styles.line} />
-      <View style={styles.dividerPill}>
-        <View style={[styles.dividerCircle, { backgroundColor: s.bg }]}>
-          <Icon size={18} color={s.fg} />
-        </View>
-        <Text variant="body" style={styles.dividerText} numberOfLines={1}>{`Step ${s.num} · ${s.label}`}</Text>
+      <Illustration name={stepPose[stepId]} size={88} />
+      <View style={styles.chapterText}>
+        <Text variant="label" color={palette.navyMuted}>{`Step ${s.num} of 5`}</Text>
+        <Text variant="heading">{s.label}</Text>
+        <Text variant="reading" color={s.text} style={styles.dividerText}>{`“${s.prompt}…”`}</Text>
       </View>
-      <View style={styles.line} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  avatar: { width: AVATAR, height: AVATAR, borderRadius: 14, backgroundColor: '#B0D4D4', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  avatar: { width: AVATAR, height: AVATAR, borderRadius: 16, backgroundColor: palette.white, borderWidth: 1.5, borderColor: hairline, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   avatarSpacer: { width: AVATAR, flexShrink: 0 },
 
   nudgeRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
@@ -218,6 +216,8 @@ const styles = StyleSheet.create({
   typing: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 18 },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: DOT },
 
+  chapter: { flexDirection: 'row', alignItems: 'center', gap: space[4], borderRadius: radius.xl, paddingVertical: space[3], paddingHorizontal: space[4], marginVertical: space[2] },
+  chapterText: { flex: 1, minWidth: 0 },
   divider: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: space[1] },
   line: { flex: 1, height: 2, borderRadius: 1, backgroundColor: DIVIDER_LINE },
   dividerPill: { flexDirection: 'row', alignItems: 'center', gap: space[2], backgroundColor: palette.cream, borderRadius: 999, paddingLeft: 4, paddingRight: 14, paddingVertical: 4 },

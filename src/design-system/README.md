@@ -40,11 +40,11 @@ export default function TabLayout() {
 }
 ```
 
-## 3. Tabs
+## 3. Navigation
 
-The app has three places: **Explore**, **Journal** and **Grown-ups** (behind the PIN). Use
-`tabColors` from `Navigation.tsx` for `NativeTabs` (`indicatorColor={tabColors.active}`,
-`backgroundColor={tabColors.bar}`). The template's "Home" tab can go.
+There is no tab bar. The app is one stack: **Home** (`src/app/index.tsx`) leads to **Explore**,
+**Journal** and **Grown-ups** (behind the PIN), and each of those has a "Home" `BackLink`
+(`goHome()` from `src/lib/go-home.ts`). `tabColors` in `Navigation.tsx` is no longer used.
 
 ## What's in here
 

@@ -1,6 +1,7 @@
 import Onboarding from "@/components/onboarding";
 import { Screen } from "@/components/screen";
-import { AIDisclosure } from "@/design-system";
+import { AIDisclosure, BackLink } from "@/design-system";
+import { goHome } from "@/lib/go-home";
 import { getCameraEnabled } from "@/lib/camera-setting";
 import { router } from "expo-router";
 import Storage from "expo-sqlite/kv-store";
@@ -19,6 +20,7 @@ export default function Index() {
   }
   return (
     <Screen>
+      <BackLink label="Home" onPress={goHome} />
       <AIDisclosure
         onDone={() =>
           router.push(

@@ -3,14 +3,14 @@ import { LockContext } from "@/lib/lock";
 import { Stack, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 
-// Everything in the Grown Ups tab sits behind the PIN. The lock lives here,
+// Everything in Grown-ups sits behind the PIN. The lock lives here,
 // not in a screen, so opening an entry and coming back doesn't relock it.
 export default function GrownUpsLayout() {
   const [unlocked, setUnlocked] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
-      // The returned function is a cleanup: it runs when you leave the tab.
+      // The returned function is a cleanup: it runs when you leave Grown-ups.
       return () => setUnlocked(false);
     }, []),
   );

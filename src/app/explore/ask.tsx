@@ -1,7 +1,7 @@
 import { ChatThread } from "@/components/chat-thread";
 import { Screen } from "@/components/screen";
 import {
-  AIDisclosure,
+  IconLightbulb,
   BackLink,
   Button,
   ErrorState,
@@ -26,7 +26,6 @@ import { useEffect, useRef, useState } from "react";
 import { Keyboard, KeyboardAvoidingView, Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const GUESS_REPLY = "I have a guess!";
 
 export default function Ask() {
   const {
@@ -121,8 +120,8 @@ export default function Ask() {
   const showNext =
     (ready || askTurns >= 3) && safety !== "stop" && status !== "loading";
 
-  // Tap-to-answer after Nudge asks something. The forward reply takes the
-  // place of the Next button; while typing, the button comes back instead.
+  // Tap-to-answer after Nudge asks something. Moving on is always the big
+  // button at the bottom, so the replies only hold ways to keep talking.
   const lastMessage = messages[messages.length - 1];
   const showReplies =
     status === "ready" &&
@@ -130,12 +129,7 @@ export default function Ask() {
     lastMessage?.role === "assistant" &&
     !keyboardOpen &&
     !text.trim();
-  const replies: QuickReply[] = [
-    ...(showNext
-      ? [{ label: GUESS_REPLY, forward: "hypothesize" as const }]
-      : []),
-    { label: "I'm not sure" },
-  ];
+  const replies: QuickReply[] = [{ label: "I'm not sure" }];
 
   return (
     <Screen scroll={false}>
@@ -145,9 +139,7 @@ export default function Ask() {
         keyboardVerticalOffset={100}
       >
         <View>
-          <BackLink onPress={() => router.back()} />
-          <StepProgress current={1} />
-          <AIDisclosure compact />
+          <StepProgress current={1} onBack={() => router.back()} />
         </View>
         <ChatThread
           messages={messages}
@@ -171,22 +163,7 @@ export default function Ask() {
           />
         )}
         {safety === "stop" && <SafetyCard level="stop" />}
-        {showReplies ? (
-          <QuickReplies
-            replies={replies}
-            onPick={(label) => {
-              if (label === GUESS_REPLY) router.push("/explore/hypothesize");
-              else send(label);
-            }}
-          />
-        ) : (
-          showNext && (
-            <Button
-              label="Next: make a guess"
-              onPress={() => router.push("/explore/hypothesize")}
-            />
-          )
-        )}
+        {showReplies && <QuickReplies replies={replies} onPick={(label) => send(label)} />}
         {status !== "error" && safety !== "stop" && (
           <View
             style={{
@@ -206,12 +183,23 @@ export default function Ask() {
             </View>
             <Button
               label="Send"
+              variant="secondary"
               onPress={() => send()}
               disabled={!text.trim() || status === "loading"}
             />
           </View>
         )}
-        {/* Room for the home indicator (the tab bar is hidden during an exploration). */}
+        {/* The one big way forward. Hidden while typing so the keyboard has room. */}
+        {showNext && !keyboardOpen && (
+          <Button
+            label="Make a guess"
+            size="lg"
+            fullWidth
+            icon={({ color, size }) => <IconLightbulb color={color} size={size} />}
+            onPress={() => router.push("/explore/hypothesize")}
+          />
+        )}
+        {/* Room for the home indicator (there is no tab bar). */}
         <View style={{ height: keyboardOpen ? 0 : insets.bottom }} />
       </KeyboardAvoidingView>
     </Screen>

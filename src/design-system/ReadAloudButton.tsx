@@ -1,6 +1,6 @@
 /**
  * "Read to me": reads Nudge's words aloud with the phone's text-to-speech.
- * Sand secondary style; turns navy with "Stop" while reading.
+ * Small white pill with an ink edge (passes 3:1 on every page colour); turns ink with "Stop" while reading.
  * Install: npx expo install expo-speech
  */
 import * as Speech from 'expo-speech';
@@ -35,7 +35,7 @@ export function ReadAloudButton({ text }: { text: string }) {
       accessibilityState={{ selected: playing }}
       style={({ pressed }) => [
         styles.btn,
-        { backgroundColor: playing ? palette.navy : palette.sand, boxShadow: pressed ? undefined : shadow.press(playing ? palette.navyPress : palette.sandPress, 3), transform: [{ translateY: pressed ? 3 : 0 }] },
+        { backgroundColor: playing ? palette.navy : palette.white, borderColor: palette.navy, boxShadow: pressed ? undefined : shadow.press(playing ? palette.navyPress : palette.navy, 3), transform: [{ translateY: pressed ? 3 : 0 }] },
         focused && focusRing,
       ]}
     >
@@ -46,5 +46,5 @@ export function ReadAloudButton({ text }: { text: string }) {
 }
 
 const styles = StyleSheet.create({
-  btn: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 14, borderRadius: radius.pill, alignSelf: 'flex-start' },
+  btn: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 14, borderWidth: 1.5, borderRadius: radius.pill, alignSelf: 'flex-start' },
 });

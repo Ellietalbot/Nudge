@@ -1,7 +1,6 @@
 import { ChatThread } from "@/components/chat-thread";
 import { Screen } from "@/components/screen";
 import {
-  AIDisclosure,
   BackLink,
   ErrorState,
   HypothesisBuilder,
@@ -133,9 +132,7 @@ export default function Hypothesize() {
     <Screen scroll={false}>
       <View style={{ flex: 1, gap: 8 }}>
         <View>
-          <BackLink onPress={() => router.back()} />
-          <StepProgress current={2} />
-          <AIDisclosure compact />
+          <StepProgress current={2} onBack={() => router.back()} />
         </View>
         <ChatThread
           messages={messages}

@@ -3,7 +3,7 @@
  *   - White, 2px edge border; focused = navy border and a soft glow.
  *   - Grows with the words (multiline, no fixed height).
  *   - `starter` is the step's sentence starter ("I noticed") shown bold before the words.
- *   - `hint` is Nudge asking for a bit more (lavender, sprout tile).
+ *   - `hint` is Nudge asking for a bit more (pale blue, sprout tile).
  *   - `problem` is an app problem, never the child's fault. Announced politely.
  * Placeholders are examples and start with "Like:" (for example "Like: they grow in a ring").
  */
@@ -33,8 +33,8 @@ export type TextFieldProps = {
   problem?: string;
 };
 
-const placeholderColor = 'rgba(0, 54, 98, 0.65)';
-const glow = '0px 0px 0px 4px rgba(0, 54, 98, 0.12)';
+const placeholderColor = 'rgba(17, 24, 39, 0.65)';
+const glow = '0px 0px 0px 4px rgba(17, 24, 39, 0.12)';
 
 export function TextField({
   label, hideLabel, value, defaultValue, onChangeText, placeholder, starter, starterColor = palette.navy, hint, problem,
@@ -139,7 +139,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
-  sprout: { width: 28, height: 28, borderRadius: 9, backgroundColor: '#B0D4D4', alignItems: 'center', justifyContent: 'center' },
+  sprout: { width: 28, height: 28, borderRadius: 9, backgroundColor: '#3C9A57', alignItems: 'center', justifyContent: 'center' },
   hintText: { flex: 1, paddingTop: 2, fontFamily: fontFamily[700] },
   problem: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
   problemText: { flex: 1, fontFamily: fontFamily[700] },

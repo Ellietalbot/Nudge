@@ -1,7 +1,7 @@
 /**
  * Buttons: three roles, two sizes.
  *   primary   navy, one per screen, the next step (full width at the bottom)
- *   secondary sand, another real choice
+ *   secondary white with an ink edge, another real choice
  *   quiet     underlined text: skip, back, not now
  * Step colours are never used on buttons.
  *
@@ -18,7 +18,7 @@ export type ButtonVariant = 'primary' | 'secondary' | 'quiet';
 
 const look = {
   primary: { bg: palette.navy, fg: palette.white, press: palette.navyPress },
-  secondary: { bg: palette.sand, fg: palette.navy, press: palette.sandPress },
+  secondary: { bg: palette.white, fg: palette.navy, press: palette.navy },
   quiet: { bg: 'transparent', fg: palette.navy, press: 'transparent' },
 } as const;
 
@@ -72,6 +72,7 @@ export function Button({
             ? { opacity: pressed ? 0.7 : 1 }
             : {
                 backgroundColor: c.bg,
+                ...(variant === 'secondary' && { borderWidth: 2, borderColor: palette.navy }),
                 boxShadow: pressed ? undefined : shadow.press(c.press),
                 transform: [{ translateY: pressed ? 5 : 0 }],
               },
@@ -100,7 +101,7 @@ export function Button({
 
 const styles = StyleSheet.create({
   base: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space[2] + 2 },
-  disabled: { backgroundColor: 'transparent', borderWidth: 2.5, borderStyle: 'dashed', borderColor: palette.sandPress },
+  disabled: { backgroundColor: 'transparent', borderWidth: 2.5, borderStyle: 'dashed', borderColor: palette.skyPress },
   underline: { textDecorationLine: 'underline' },
   wrap: { gap: space[2] },
   reason: { fontFamily: 'Figtree_500Medium' },

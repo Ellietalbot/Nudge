@@ -11,10 +11,10 @@ import Svg, { Defs, G, Line, Path, Pattern, Rect } from 'react-native-svg';
 
 import { palette, radius as radii } from './tokens';
 
-const gridMinor = 'rgba(0, 54, 98, 0.10)';
-const gridMajor = 'rgba(0, 54, 98, 0.22)';
+const gridMinor = 'rgba(17, 24, 39, 0.10)';
+const gridMajor = 'rgba(17, 24, 39, 0.22)';
 /** Border for graph-paper cards (a touch stronger than `hairline` so it shows over the grid). */
-export const paperEdge = 'rgba(0, 54, 98, 0.12)';
+export const paperEdge = 'rgba(17, 24, 39, 0.12)';
 
 function svgId(prefix: string, raw: string) {
   return `${prefix}-${raw.replace(/[^a-zA-Z0-9_-]/g, '')}`;
@@ -70,7 +70,7 @@ export type TapeProps = {
 };
 
 /** A 96×28 strip of washi tape: "taped into the journal". Use once per card at most. */
-export function Tape({ style, color = 'rgba(181,175,245,0.7)', tilt = -3 }: TapeProps) {
+export function Tape({ style, color = 'rgba(244, 166, 198,0.7)', tilt = -3 }: TapeProps) {
   return (
     <View {...hidden} style={[styles.tape, { backgroundColor: color, transform: [{ rotate: `${tilt}deg` }] }, style]}>
       <Svg width={96} height={28}>
@@ -95,14 +95,14 @@ export const doodlePaths: Record<string, string> = {
 
 /** One 256×232 tile of the doodle pattern. */
 export const doodleTile: { k: keyof typeof doodlePaths; c: string; x: number; y: number; r: number }[] = [
-  { k: 'bulb', c: '#003662', x: 8, y: 8, r: -10 },   { k: 'mag', c: '#EB5921', x: 70, y: 10, r: 8 },
-  { k: 'leaf', c: '#F2C14E', x: 132, y: 6, r: -18 }, { k: 'star', c: '#387070', x: 194, y: 10, r: 0 },
-  { k: 'flask', c: '#B5AFF5', x: 38, y: 66, r: 15 }, { k: 'bug', c: '#B0D4D4', x: 100, y: 64, r: -10 },
-  { k: 'sun', c: '#F2C14E', x: 162, y: 68, r: 0 },   { k: 'q', c: '#B0D4D4', x: 224, y: 64, r: 8 },
-  { k: 'star', c: '#F2C14E', x: 8, y: 124, r: 12 },  { k: 'leaf', c: '#EB5921', x: 70, y: 122, r: -10 },
-  { k: 'bulb', c: '#B5AFF5', x: 132, y: 126, r: 8 }, { k: 'mag', c: '#003662', x: 194, y: 122, r: -18 },
-  { k: 'sun', c: '#387070', x: 38, y: 182, r: 0 },   { k: 'q', c: '#B5AFF5', x: 100, y: 180, r: 15 },
-  { k: 'bug', c: '#EB5921', x: 162, y: 184, r: -10 }, { k: 'flask', c: '#F2C14E', x: 224, y: 180, r: 8 },
+  { k: 'bulb', c: '#111827', x: 8, y: 8, r: -10 },   { k: 'mag', c: '#F2552C', x: 70, y: 10, r: 8 },
+  { k: 'leaf', c: '#F8C93C', x: 132, y: 6, r: -18 }, { k: 'star', c: '#2142E6', x: 194, y: 10, r: 0 },
+  { k: 'flask', c: '#F4A6C6', x: 38, y: 66, r: 15 }, { k: 'bug', c: '#3C9A57', x: 100, y: 64, r: -10 },
+  { k: 'sun', c: '#F8C93C', x: 162, y: 68, r: 0 },   { k: 'q', c: '#3C9A57', x: 224, y: 64, r: 8 },
+  { k: 'star', c: '#F8C93C', x: 8, y: 124, r: 12 },  { k: 'leaf', c: '#F2552C', x: 70, y: 122, r: -10 },
+  { k: 'bulb', c: '#F4A6C6', x: 132, y: 126, r: 8 }, { k: 'mag', c: '#111827', x: 194, y: 122, r: -18 },
+  { k: 'sun', c: '#2142E6', x: 38, y: 182, r: 0 },   { k: 'q', c: '#F4A6C6', x: 100, y: 180, r: 15 },
+  { k: 'bug', c: '#F2552C', x: 162, y: 184, r: -10 }, { k: 'flask', c: '#F8C93C', x: 224, y: 180, r: 8 },
 ];
 
 /**

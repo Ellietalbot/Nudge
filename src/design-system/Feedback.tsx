@@ -17,7 +17,7 @@ import { Text } from './Text';
 import { useReduceMotion } from './useReduceMotion';
 import { focusRing, fontFamily, hitSlopFor, palette, radius, shadow, space, status } from './tokens';
 
-const checkCircle = '#B0D4D4';
+const checkCircle = '#3C9A57';
 
 // ── Got it ────────────────────────────────────────────────────────────────────
 

@@ -1,5 +1,6 @@
 import { Screen } from "@/components/screen";
 import {
+  BackLink,
   EmptyState,
   Illustration,
   JournalCover,
@@ -7,6 +8,7 @@ import {
   space,
 } from "@/design-system";
 import { useChildName } from "@/lib/child-name";
+import { goHome } from "@/lib/go-home";
 import { useGotItFromParams } from "@/lib/got-it";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
@@ -34,10 +36,11 @@ export default function Journal() {
 
   return (
     <Screen overlay={gotIt}>
+      <BackLink label="Home" onPress={goHome} />
       <JournalCover name={name ?? "Explorer"} found={entries.length} />
       {entries.length === 0 ? (
         <EmptyState
-          illustration={<Illustration name="bookOpen" size={120} />}
+          illustration={<Illustration name="snail" size={150} />}
           title="No discoveries yet!"
           body="Go outside and find something interesting. Your first discovery is waiting for you!"
           action={{

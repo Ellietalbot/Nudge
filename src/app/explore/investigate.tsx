@@ -151,8 +151,7 @@ export default function Investigate() {
   return (
     <Screen overlay={gotIt}>
       <View>
-        <BackLink onPress={() => router.back()} />
-        <StepProgress current={3} />
+        <StepProgress current={3} onBack={() => router.back()} />
       </View>
       {typeof guess?.content === "string" && (
         <ChildBubble>{guess.content}</ChildBubble>

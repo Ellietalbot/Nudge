@@ -91,6 +91,15 @@ export function formatEntryDate(createdAt: string): string {
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
+// "Nov 28 | 3:42 PM": the date and time on a grown-up's exploration card.
+export function formatEntryDateTime(createdAt: string): string {
+  const date = new Date(createdAt.replace(" ", "T") + "Z");
+  if (Number.isNaN(date.getTime())) return "";
+  const day = date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const time = date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return `${day} | ${time}`;
+}
+
 // Turns a saved chat back into what ChatThread draws: the messages, and where
 // each step's divider goes. The reverse of buildEntry's `chat`.
 export function chatToThread(chat: ChatLine[]): {

@@ -1,11 +1,10 @@
 import { AnimatedSplashOverlay } from "@/components/animated-icon";
-import AppTabs from "@/components/app-tabs";
 import SetupScreen from "@/components/setup-screen";
 import { UsageTracker } from "@/components/usage-tracker";
 import { initDb } from "@/db/init";
-import { useNudgeFonts } from "@/design-system";
+import { palette, useNudgeFonts } from "@/design-system";
 import { ChildNameContext } from "@/lib/child-name";
-import { DarkTheme, DefaultTheme, ThemeProvider } from "expo-router";
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { SQLiteProvider } from "expo-sqlite";
 import Storage from "expo-sqlite/kv-store";
@@ -29,7 +28,13 @@ export default function TabLayout() {
         <SQLiteProvider databaseName="nudge.db" onInit={initDb}>
           <AnimatedSplashOverlay />
           <UsageTracker />
-          <AppTabs />
+          {/* No tab bar: Home (src/app/index.tsx) links to everything else. */}
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: palette.cream },
+            }}
+          />
         </SQLiteProvider>
       </ChildNameContext.Provider>
       {/* Outside SQLiteProvider on purpose: its memo ignores children changes,

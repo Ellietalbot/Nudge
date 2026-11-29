@@ -16,7 +16,7 @@ import { Text } from './Text';
 import { fontFamily, focusRing, hairline, hitSlopFor, palette, radius, shadow, space, step as getStep } from './tokens';
 
 const guess = getStep('hypothesize');
-const tileH = 56;
+const tileH = 64;
 
 // ── WordTile ──────────────────────────────────────────────────────────────────
 
@@ -24,7 +24,7 @@ export type WordTileProps = { word: string; picked?: boolean; onPress?: () => vo
 
 export function WordTile({ word, picked = false, onPress }: WordTileProps) {
   const [focused, setFocused] = useState(false);
-  const press = picked ? guess.press : palette.sandPress;
+  const press = picked ? guess.press : palette.edge;
   return (
     <Pressable
       onPress={onPress}
@@ -46,7 +46,8 @@ export function WordTile({ word, picked = false, onPress }: WordTileProps) {
         focused && focusRing,
       ]}
     >
-      <Text variant="chip">{word}</Text>
+      {picked && <IconCheck size={18} color={palette.navy} strokeWidth={3} />}
+      <Text variant="chip" align="center">{word}</Text>
     </Pressable>
   );
 }
@@ -100,7 +101,7 @@ export type HypothesisBuilderProps = {
   banks: WordBank[];
   /** Called with the full sentence when the child taps "Let's find out!". */
   onDone?: (sentence: string) => void;
-  /** Docked under a chat: hides the step pill and title (the chat's divider already shows the step). */
+  /** Kept for older call sites. The "Make a guess!" header now always shows. */
   compact?: boolean;
 };
 
@@ -120,18 +121,19 @@ export function HypothesisBuilder({ parts, banks, onDone, compact = false }: Hyp
     <View style={styles.card}>
       {submitted ? (
         <PraisePill stepId="hypothesize" />
-      ) : compact ? null : (
-        <View style={styles.guessPill}>
-          <View style={[styles.guessCircle, { backgroundColor: guess.bg }]}>
-            <IconLightbulb size={18} color={guess.fg} />
+      ) : (
+        <View style={styles.header}>
+          <View style={[styles.headerTile, { backgroundColor: guess.bg }]}>
+            <IconLightbulb size={26} color={guess.fg} />
           </View>
-          <Text variant="body" style={styles.bold800}>{guess.label}</Text>
+          <View style={styles.headerText}>
+            <Text variant="title" accessibilityRole="header">Make a guess!</Text>
+            <Text variant="body" color={palette.navyMuted}>There are no bad guesses.</Text>
+          </View>
         </View>
       )}
 
-      {!submitted && !compact && <Text variant="title">Finish your guess</Text>}
-
-      <View style={styles.sentence} accessible={submitted} accessibilityLabel={submitted ? sentence : undefined}>
+      <View style={[styles.sentence, styles.sentencePanel]} accessible={submitted} accessibilityLabel={submitted ? sentence : undefined}>
         <Text variant="title" color={guess.text}>I think</Text>
         {parts.map((p, k) => {
           if (typeof p === 'number') {
@@ -161,6 +163,8 @@ export function HypothesisBuilder({ parts, banks, onDone, compact = false }: Hyp
           ))}
           <Button
             label="That's my guess!"
+            size="lg"
+            fullWidth
             icon={({ color, size }) => <IconCheck color={color} size={size} />}
             disabled={!ready}
             reason="Pick a word for each blank first."
@@ -213,7 +217,7 @@ function AnswerCard({ answer, selected, onPress }: { answer: Answer; selected: b
     >
       {emoji ? <Text style={styles.emoji} importantForAccessibility="no" accessibilityElementsHidden>{emoji}</Text> : null}
       <View style={styles.answerText}>
-        <Text variant="reading" color={selected ? '#2B5C5C' : palette.navy} style={styles.bold800}>{label}</Text>
+        <Text variant="reading" color={selected ? '#1D6B37' : palette.navy} style={styles.bold800}>{label}</Text>
         {sublabel ? <Text variant="caption">{sublabel}</Text> : null}
       </View>
       <View style={[styles.radio, selected && styles.radioOn]}>
@@ -251,21 +255,31 @@ const styles = StyleSheet.create({
   bold700: { fontFamily: fontFamily[700] },
   bold800: { fontFamily: fontFamily[800] },
 
+  // Chunky tiles, two to a row, so they're easy to hit and satisfying to press.
   tile: {
-    height: tileH,
-    minWidth: 72,
-    paddingHorizontal: space[5],
-    borderRadius: radius.md,
+    minHeight: tileH,
+    flexGrow: 1,
+    flexBasis: '40%',
+    flexDirection: 'row',
+    gap: space[2],
+    paddingHorizontal: space[4],
+    paddingVertical: space[2],
+    borderRadius: radius.lg,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
 
   slot: { height: tileH, borderRadius: radius.md, paddingHorizontal: space[4], alignItems: 'center', justifyContent: 'center', borderWidth: 2.5 },
-  slotEmpty: { minWidth: 110, backgroundColor: palette.paper, borderColor: guess.press, borderStyle: 'dashed' },
+  slotEmpty: { minWidth: 110, backgroundColor: guess.pale, borderColor: guess.press, borderStyle: 'dashed' },
   slotFilled: { minWidth: 72, backgroundColor: guess.bg, borderColor: guess.bg },
 
   card: { backgroundColor: guess.pale, borderRadius: radius.xxl, padding: space[5], gap: space[4] },
+  header: { flexDirection: 'row', alignItems: 'center', gap: space[3] },
+  headerTile: { width: 52, height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  headerText: { flex: 1, minWidth: 0 },
+  // The sentence sits on its own white panel so it's the thing you look at.
+  sentencePanel: { backgroundColor: palette.white, borderRadius: radius.lg, padding: space[4] },
   guessPill: {
     flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: space[2],
     backgroundColor: palette.paper, borderRadius: radius.pill, paddingLeft: 6, paddingRight: 14, paddingVertical: 6,
@@ -282,12 +296,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: space[4],
     minHeight: 76,
     backgroundColor: palette.white,
-    borderWidth: 3, borderColor: hairline, borderRadius: radius.lg,
+    borderWidth: 3, borderColor: palette.skyPress, borderRadius: radius.lg, // 4.3:1 on the grey page
     paddingVertical: space[4], paddingHorizontal: 18,
   },
   answerSelected: {
-    backgroundColor: '#E2EFEF', borderColor: '#6FA3A3',
-    boxShadow: '0px 0px 0px 4px rgba(176, 212, 212, 0.25)',
+    backgroundColor: '#DDF0E3', borderColor: '#2A7040',
+    boxShadow: '0px 0px 0px 4px rgba(60, 154, 87, 0.25)',
     transform: [{ scale: 1.02 }],
   },
   emoji: { fontSize: 30, lineHeight: 36 },
@@ -296,5 +310,5 @@ const styles = StyleSheet.create({
     width: 28, height: 28, borderRadius: 14, borderWidth: 2.5, borderColor: palette.edge,
     alignItems: 'center', justifyContent: 'center',
   },
-  radioOn: { backgroundColor: '#6FA3A3', borderColor: '#6FA3A3' },
+  radioOn: { backgroundColor: '#2A7040', borderColor: '#2A7040' },
 });

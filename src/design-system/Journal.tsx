@@ -21,7 +21,7 @@ import { ReadAloudButton } from './ReadAloudButton';
 import { stepIcon } from './stepIcons';
 import { Text } from './Text';
 import {
-  focusRing, fontFamily, hitSlopFor, nudgeBubble, palette, radius, shadow, space,
+  focusRing, fontFamily, hairline, hitSlopFor, nudgeBubble, palette, radius, shadow, space,
   step as getStep, steps, type StepId,
 } from './tokens';
 
@@ -30,7 +30,7 @@ function f(weight: keyof typeof fontFamily, fontSize: number, lineHeight: number
   return { fontFamily: fontFamily[weight], fontSize, lineHeight };
 }
 
-const softEdge = 'rgba(0, 54, 98, 0.08)';
+const softEdge = 'rgba(17, 24, 39, 0.08)';
 
 /** "<b>I tried</b> turning the jar upside down." with the starter in the step's text colour. */
 function StarterLine({ stepId, line, style, lines }: { stepId: StepId; line: string; style: TextStyle; lines?: number }) {
@@ -54,7 +54,7 @@ export function JournalCover({ name, found, style }: { name: string; found: numb
   return (
     <GraphPaper radius={radius.xl} style={[styles.cover, style]}>
       <Tape style={styles.coverTape} />
-      <Text variant="label" color={palette.navyMuted}>My field journal</Text>
+      <Text variant="label" color={palette.navyMuted} style={{ fontFamily: fontFamily[800] }}>My field journal</Text>
       <Text variant="heading" style={styles.coverHeading}>{name}'s discoveries</Text>
       <View style={styles.foundPill} accessible accessibilityLabel={`${found} found out so far`}>
         <SunStar size={18} />
@@ -106,7 +106,7 @@ export function JournalEntryRow({ question, line, date, stepId, photo, onPress }
       accessibilityRole="button"
       accessibilityLabel={`${question}. ${s.prompt} ${line}. ${date}`}
       accessibilityHint="Opens this journal page"
-      style={({ pressed }) => [styles.row, pressed && styles.pressed, focus.focused && focusRing]}
+      style={({ pressed }) => [styles.row, pressed && styles.rowPressed, focus.focused && focusRing]}
     >
       <View style={[styles.thumb, { backgroundColor: photo ? palette.white : s.bg }]}>
         <View style={styles.thumbInner}>{photo ?? <Icon size={26} color={s.fg} />}</View>
@@ -210,12 +210,12 @@ export type ExplorerSticker = {
 
 /** Earned for kinds of exploring. Only earned stickers show. */
 export const defaultStickers: ExplorerSticker[] = [
-  { label: 'First photo', icon: IconCamera, bg: '#B0D4D4', fg: '#003662', tilt: -6 },
-  { label: 'Brave guesser', icon: IconLightbulb, bg: '#E89979', fg: '#003662', tilt: 4 },
-  { label: 'Tried it!', icon: IconFlask, bg: '#EB5921', fg: '#FFFFFF', tilt: -3 },
-  { label: 'Bug buddy', icon: IconBug, bg: '#B5AFF5', fg: '#003662', tilt: 5 },
-  { label: 'Sun watcher', icon: IconSun, bg: '#F2C14E', fg: '#003662', tilt: -4 },
-  { label: 'Big discovery', icon: IconStar, bg: '#F2C14E', fg: '#003662', tilt: 6 },
+  { label: 'First photo', icon: IconCamera, bg: '#3C9A57', fg: '#111827', tilt: -6 },
+  { label: 'Brave guesser', icon: IconLightbulb, bg: '#F8C93C', fg: '#111827', tilt: 4 },
+  { label: 'Tried it!', icon: IconFlask, bg: '#F2552C', fg: '#FFFFFF', tilt: -3 },
+  { label: 'Bug buddy', icon: IconBug, bg: '#F4A6C6', fg: '#111827', tilt: 5 },
+  { label: 'Sun watcher', icon: IconSun, bg: '#F8C93C', fg: '#111827', tilt: -4 },
+  { label: 'Big discovery', icon: IconStar, bg: '#F8C93C', fg: '#111827', tilt: 6 },
 ];
 
 /** Earned stickers plus a dashed spot that hints at more. */
@@ -322,8 +322,8 @@ export function FindingCard({ question, guess, found, fact, photo, onNewAdventur
       </View>
 
       <View style={styles.saved}>
-        <IconCheck size={18} color="#2B5C5C" />
-        <Text variant="label" color="#2B5C5C">Saved to your journal</Text>
+        <IconCheck size={18} color="#1D6B37" />
+        <Text variant="label" color="#1D6B37">Saved to your journal</Text>
       </View>
 
       <Button label="Start a new adventure" size="lg" fullWidth onPress={onNewAdventure}
@@ -338,14 +338,16 @@ const styles = StyleSheet.create({
   cover: { paddingHorizontal: space[5], paddingVertical: 22 },
   coverTape: { top: -8, alignSelf: 'center' },
   coverHeading: { marginTop: 2, marginBottom: space[3] },
-  foundPill: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: space[2], backgroundColor: palette.paper, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 6 },
+  foundPill: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: space[2], backgroundColor: palette.white, borderRadius: radius.pill, borderWidth: 1.5, borderColor: hairline, paddingHorizontal: 14, paddingVertical: 6 },
 
   sectionHeading: { paddingTop: space[2] },
 
   // Row
-  row: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: palette.paper, borderRadius: radius.lg, borderWidth: 1.5, borderColor: softEdge, paddingVertical: space[3], paddingLeft: 14, paddingRight: space[3] },
+  // Tappable: a visible edge and press shadow (white on the grey page is only 1.1:1).
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: palette.paper, borderRadius: radius.lg, borderWidth: 1.5, borderColor: palette.skyPress, boxShadow: shadow.press(palette.skyPress, 4), paddingVertical: space[3], paddingLeft: 14, paddingRight: space[3] },
+  rowPressed: { boxShadow: undefined, transform: [{ translateY: 4 }] },
   pressed: { opacity: 0.85 },
-  thumb: { width: 64, height: 64, borderRadius: 8, borderWidth: 4, borderColor: palette.white, boxShadow: '0px 1px 4px rgba(0, 54, 98, 0.2)', transform: [{ rotate: '-2deg' }] },
+  thumb: { width: 64, height: 64, borderRadius: 8, borderWidth: 4, borderColor: palette.white, boxShadow: '0px 1px 4px rgba(17, 24, 39, 0.2)', transform: [{ rotate: '-2deg' }] },
   thumbInner: { flex: 1, borderRadius: 4, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   rowText: { flex: 1, minWidth: 0, gap: 2 },
 
@@ -354,14 +356,14 @@ const styles = StyleSheet.create({
   preview: { flexDirection: 'row', alignItems: 'center', gap: space[4], padding: space[4] },
   previewPhoto: { width: 88, height: 88, borderRadius: 10, borderWidth: 5, borderColor: palette.white, boxShadow: shadow.sticker },
   previewPhotoInner: { flex: 1, borderRadius: 5, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  previewTape: { position: 'absolute', top: -14, left: 18, width: 52, height: 18, backgroundColor: 'rgba(181,175,245,0.75)', transform: [{ rotate: '-6deg' }] },
+  previewTape: { position: 'absolute', top: -14, left: 18, width: 52, height: 18, backgroundColor: 'rgba(244, 166, 198,0.75)', transform: [{ rotate: '-6deg' }] },
   previewPanel: { flex: 1, minWidth: 0, gap: 6, backgroundColor: palette.paper, borderRadius: 14, paddingHorizontal: space[3], paddingVertical: 10 },
   meta: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space[3], rowGap: 2 },
   metaItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
 
   // Count
   count: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: space[4], paddingVertical: 18, paddingLeft: 18, paddingRight: 26 },
-  countTile: { width: 60, height: 60, borderRadius: 18, backgroundColor: '#B0D4D4', alignItems: 'center', justifyContent: 'center' },
+  countTile: { width: 60, height: 60, borderRadius: 18, backgroundColor: '#3C9A57', alignItems: 'center', justifyContent: 'center' },
 
   // Stickers
   stickers: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 18 },
@@ -381,7 +383,7 @@ const styles = StyleSheet.create({
   halfHead: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
   halfCircle: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   fact: { flexDirection: 'row', gap: 10, backgroundColor: nudgeBubble, borderRadius: radius.lg, borderTopLeftRadius: 6, padding: 14 },
-  avatar: { width: 32, height: 32, borderRadius: 10, backgroundColor: '#B0D4D4', alignItems: 'center', justifyContent: 'center' },
+  avatar: { width: 32, height: 32, borderRadius: 10, backgroundColor: '#3C9A57', alignItems: 'center', justifyContent: 'center' },
   factBody: { flex: 1, alignItems: 'flex-start', gap: space[2] },
   allDone: { alignItems: 'center', gap: 6 },
   dots: { flexDirection: 'row', alignItems: 'center' },

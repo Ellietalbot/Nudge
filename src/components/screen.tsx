@@ -6,17 +6,20 @@ export function Screen({
   children,
   scroll = true,
   overlay,
+  topColor,
 }: {
   children: React.ReactNode;
   scroll?: boolean;
   /** Floats above the content and doesn't scroll, e.g. a GotIt from useGotIt(). */
   overlay?: React.ReactNode;
+  /** Colour behind the status bar, for screens that open with a full-width colour header. */
+  topColor?: string;
 }) {
   return (
-    <SafeAreaView style={styles.screen} edges={["top"]}>
+    <SafeAreaView style={[styles.screen, topColor && { backgroundColor: topColor }]} edges={["top"]}>
       {scroll ? (
-        // TODO: the existing ScrollView, unchanged
         <ScrollView
+          style={styles.scroll}
           contentContainerStyle={styles.content}
           automaticallyAdjustKeyboardInsets
           keyboardShouldPersistTaps="handled"
@@ -24,16 +27,19 @@ export function Screen({
           {children}
         </ScrollView>
       ) : (
-        // TODO: a <View> with style={styles.fixed} and {children} inside
-        <View style={styles.fixed}>{children}</View>
+        <View style={[styles.fixed, styles.scroll]}>{children}</View>
       )}
       {overlay}
     </SafeAreaView>
   );
 }
 
+/** Pulls a full-width header out to the screen edges (undoes the content padding). */
+export const bleed = { marginHorizontal: -space[5], marginTop: -space[5], paddingHorizontal: space[5] } as const;
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.cream },
+  scroll: { backgroundColor: palette.cream },
   content: { padding: space[5], paddingBottom: space[20], gap: space[2] },
   fixed: { flex: 1, padding: space[5], gap: space[2] },
 });

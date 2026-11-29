@@ -185,8 +185,7 @@ export default function Observe() {
   return (
     <Screen>
       <View>
-        <BackLink onPress={() => router.back()} />
-        <StepProgress current={0} />
+        <StepProgress current={0} onBack={() => router.back()} />
       </View>
       {photoUri && safety !== "stop" && errorKind !== "photo" && (
         <Image

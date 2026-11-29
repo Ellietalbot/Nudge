@@ -2,23 +2,35 @@
  * Nudge design tokens: the single source of truth for colour, type, spacing, radii and
  * shadows. Components read from here; screens should too. Light mode only for the MVP.
  *
+ * Style: bold and flat. A warm off-white page, plain white cards, near-black ink for text and
+ * the main button, and electric blue as the stage for big moments (headers, full-colour
+ * screens). Robot drawings sit on bold colour shapes.
+ *
  * Rules that the tokens encode:
  * - Step colours tell you WHERE you are. They are never used on buttons or as status.
- * - Navy means "do this / selected". Sunny means "celebrate" or "safety". Nothing else is yellow.
+ * - Ink ("navy" key, kept for compatibility) means "do this / selected". Secondary buttons
+ *   are white with an ink edge.
+ * - Blue is the stage colour, never a button. Reflect shares it: finishing is a big moment.
+ * - Yellow is Guess's step colour. Safety is yellow only with the hand icon and an ink edge.
+ * - Grey (sand) means "the app had a problem". Nothing you can tap is grey.
  * - The press shadow is only for things you can tap.
  */
 
 export const palette = {
-  navy: "#003662", // all text, primary buttons, selected state
-  navyPress: "#001A33",
-  navyMuted: "#45597A", // secondary text
-  cream: "#FFFFFF", // page background
-  paper: "#F8FAFC", // cards
-  sand: "#98A2B3", // secondary buttons, app problems
+  navy: "#111827", // ink: all text, primary buttons, selected state
+  navyPress: "#000000",
+  navyMuted: "#4B5563", // secondary text
+  cream: "#F8F7F3", // page background (warm off-white)
+  paper: "#FFFFFF", // cards
+  sand: "#98A2B3", // app problems only (never on things you can tap)
   sandPress: "#5D6676",
-  edge: "#7D879A", // 3:1 edge for fields, tiles, checkboxes (WCAG 1.4.11)
+  edge: "#6B7280", // 3:1 edge for fields, tiles, checkboxes (WCAG 1.4.11)
   white: "#FFFFFF",
-  sunny: "#F2C14E", // celebrations + safety only. Navy on it, never white, never as text
+  sky: "#FFFFFF", // secondary buttons (with an ink edge)
+  skyPress: "#6B7280", // press edge for white tappables (4.8:1 on white, WCAG 1.4.11)
+  blue: "#2142E6", // the stage: headers and full-colour screens. White text on it (7:1)
+  bluePress: "#1530B0",
+  sunny: "#F8C93C", // safety (with the hand icon) and celebrations. Ink on it, never white
   sunnyPale: "#FFF3CF",
 } as const;
 
@@ -56,57 +68,55 @@ export const steps: readonly Step[] = [
     num: 1,
     label: "Observe",
     prompt: "I noticed",
-    bg: "#B0D4D4",
-    fg: "#003662",
-    text: "#2B5C5C",
-    pale: "#E2EFEF",
-    press: "#6FA3A3",
+    bg: "#3C9A57",
+    fg: "#111827",
+    text: "#1D6B37",
+    pale: "#DDF0E3",
+    press: "#2A7040",
   },
   {
     id: "ask",
     num: 2,
     label: "Ask",
     prompt: "I wonder",
-    bg: "#B5AFF5",
-    fg: "#003662",
-    text: "#4B3FB0",
-    pale: "#ECEAFD",
-    press: "#7D75D6",
+    bg: "#F4A6C6",
+    fg: "#111827",
+    text: "#A3245C",
+    pale: "#FCE4EF",
+    press: "#D9779F",
   },
   {
     id: "hypothesize",
     num: 3,
     label: "Guess!",
     prompt: "I think",
-    bg: "#E89979",
-    fg: "#003662",
-    text: "#8A3E22",
-    pale: "#F9E5DC",
-    press: "#B86D52",
+    bg: "#F8C93C",
+    fg: "#111827",
+    text: "#7A5600",
+    pale: "#FEF3CF",
+    press: "#C99A1A",
   },
   {
     id: "investigate",
     num: 4,
     label: "Investigate",
     prompt: "I tried",
-    bg: "#EB5921",
-    fg: "#FFFFFF",
-    text: "#A3330E",
-    pale: "#FBE0D4",
-    press: "#B23F12",
-    chipBg: "#FBE0D4",
-    chipFg: "#A3330E",
+    bg: "#F2552C",
+    fg: "#111827",
+    text: "#B0340F",
+    pale: "#FDE0D7",
+    press: "#C03B17",
   },
   {
     id: "reflect",
     num: 5,
     label: "Reflect",
     prompt: "I learned",
-    bg: "#387070",
+    bg: "#2142E6",
     fg: "#FFFFFF",
-    text: "#24504F",
-    pale: "#DCEAEA",
-    press: "#24504F",
+    text: "#2142E6",
+    pale: "#E0E6FC",
+    press: "#1530B0",
   },
 ] as const;
 
@@ -140,8 +150,8 @@ export const status = {
   }, // stop and listen
 } as const;
 
-/** Nudge's chat bubble is always lavender. */
-export const nudgeBubble = "#ECEAFD";
+/** Nudge's chat bubble is always pale blue. */
+export const nudgeBubble = "#E0E6FC"; // pale stage blue
 export const childBubble = palette.navy;
 
 /** Figtree via @expo-google-fonts/figtree (see fonts.ts). */
@@ -209,10 +219,10 @@ export function hitSlopFor(h: number) {
  */
 export const shadow = {
   press: (color: string, y = 5) => `0px ${y}px 0px ${color}`,
-  card: "0px 4px 20px rgba(0, 54, 98, 0.10)",
-  floating: "0px 12px 40px rgba(0, 54, 98, 0.18)",
-  modal: "0px 24px 60px rgba(0, 54, 98, 0.35)",
-  sticker: "0px 2px 6px rgba(0, 54, 98, 0.18)",
+  card: "0px 4px 20px rgba(17, 24, 39, 0.10)",
+  floating: "0px 12px 40px rgba(17, 24, 39, 0.18)",
+  modal: "0px 24px 60px rgba(17, 24, 39, 0.35)",
+  sticker: "0px 2px 6px rgba(17, 24, 39, 0.18)",
 } as const;
 
 /** One focus ring everywhere: 3px navy, 3px gap. */
@@ -224,4 +234,4 @@ export const focusRing = {
 } as const;
 
 /** Thin border used on cream cards. */
-export const hairline = "rgba(0, 54, 98, 0.10)";
+export const hairline = "rgba(17, 24, 39, 0.10)";

@@ -1,9 +1,9 @@
 import { Screen } from "@/components/screen";
-import { BackLink, Button, StepProgress, Text } from "@/design-system";
+import { BackLink, Button, StepProgress, Text, radius } from "@/design-system";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { router } from "expo-router";
 import { useRef, useState } from "react";
-import { Image, Linking, View } from "react-native";
+import { Image, Linking, StyleSheet, View } from "react-native";
 
 export default function Camera() {
   const [permission, requestPermission] = useCameraPermissions();
@@ -62,7 +62,9 @@ export default function Camera() {
       return (
         <Screen>
           <ObserveHeader onBack={() => setPhotoUri(null)} />
-          <Image source={{ uri: photoUri }} style={{ height: 420 }} />
+          <View style={styles.frame}>
+            <Image source={{ uri: photoUri }} style={styles.fill} />
+          </View>
           <Text variant="body">Is this what you found?</Text>
           <Button
             label="Yes, send it to Nudge"
@@ -84,7 +86,10 @@ export default function Camera() {
     return (
       <Screen>
         <ObserveHeader />
-        <CameraView ref={cameraRef} style={{ height: 420 }} />
+        {/* The wrapper does the rounding: the camera view itself doesn't clip its corners on Android. */}
+        <View style={styles.frame}>
+          <CameraView ref={cameraRef} style={styles.fill} />
+        </View>
         <Button label="Take photo" onPress={takePhoto} />
         <Button
           label="Type instead"
@@ -106,8 +111,13 @@ function ObserveHeader({
 }) {
   return (
     <View>
-      <BackLink onPress={onBack} />
-      <StepProgress current={0} />
+      <StepProgress current={0} onBack={onBack} />
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  // Rounded like the photo on the Observe screen.
+  frame: { height: 420, borderRadius: radius.xl, overflow: "hidden" },
+  fill: { flex: 1 },
+});

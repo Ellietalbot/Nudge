@@ -87,7 +87,7 @@ const styles = StyleSheet.create({
     padding: 18,
   },
   questionRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  sprout: { width: 34, height: 34, borderRadius: 11, backgroundColor: '#B0D4D4', alignItems: 'center', justifyContent: 'center', marginTop: -2 },
+  sprout: { width: 34, height: 34, borderRadius: 11, backgroundColor: '#3C9A57', alignItems: 'center', justifyContent: 'center', marginTop: -2 },
   question: { flex: 1 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 10, marginTop: space[1] },
 });

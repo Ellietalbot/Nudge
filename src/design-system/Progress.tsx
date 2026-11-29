@@ -2,19 +2,37 @@
  * Where am I in the 5 steps?
  *   StepPath           the calm overview: all 5 steps and their sentence starters.
  *   AdventureProgress  one adventure: done = tick, now = ringed, to come = dashed.
- *   StepProgress       the compact version for the top bar.
+ *   StepProgress       the tracker at the top of each step: big step name, numbered circles.
  * Each progress read-out is one screen-reader stop: "Step 3 of 5, Guess!".
  */
 import React, { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { IconCheck, IconLoopBack } from './icons';
+import { IconArrowLeft, IconCheck, IconLoopBack } from './icons';
 import { stepIcon } from './stepIcons';
 import { Text } from './Text';
-import { fontFamily, hairline, palette, radius, space, steps } from './tokens';
+import { focusRing, fontFamily, hairline, hitSlopFor, palette, radius, space, steps } from './tokens';
 
 const progressLabel = (current: number) => `Step ${current + 1} of 5, ${steps[current].label}`;
 const clamp = (n: number) => Math.max(0, Math.min(steps.length - 1, Math.round(n)));
+
+/** Icon-only back button for the tracker row. Full 76pt hit area. */
+function BackArrow({ onPress }: { onPress: () => void }) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <Pressable
+      onPress={onPress}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      hitSlop={hitSlopFor(40)}
+      accessibilityRole="button"
+      accessibilityLabel="Back"
+      style={({ pressed }) => [styles.back, pressed && { opacity: 0.6 }, focused && focusRing]}
+    >
+      <IconArrowLeft size={26} color={palette.navy} />
+    </Pressable>
+  );
+}
 
 // ── StepPath ──────────────────────────────────────────────────────────────────
 
@@ -111,42 +129,57 @@ export function AdventureProgress({ title, current }: { title: string; current: 
 
 // ── StepProgress (top bar) ────────────────────────────────────────────────────
 
-export function StepProgress({ current }: { current: number }) {
+export function StepProgress({ current, onBack }: { current: number; /** Shows a back arrow at the start of the row. */ onBack?: () => void }) {
   const cur = clamp(current);
   const now = steps[cur];
   return (
-    <View style={styles.compact} accessible accessibilityLabel={progressLabel(cur)}>
-      <View style={styles.compactRow} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        {steps.map((s, i) => {
-          const Icon = stepIcon[s.id];
-          return (
-            <React.Fragment key={s.id}>
-              {i < cur ? (
-                <View style={[styles.miniDot, { backgroundColor: s.bg }]}>
-                  <IconCheck size={12} color={s.fg} />
-                </View>
-              ) : i === cur ? (
-                <View style={[styles.miniNow, { backgroundColor: s.bg, boxShadow: `0px 0px 0px 3px ${palette.cream}, 0px 0px 0px 5px ${s.bg}` }]}>
-                  <Icon size={16} color={s.fg} />
-                </View>
-              ) : (
-                <View style={[styles.miniDot, styles.miniFuture]} />
-              )}
-              {i < steps.length - 1 && (
-                <View style={[styles.miniSeg, { backgroundColor: i < cur ? palette.edge : palette.sand }]} />
-              )}
-            </React.Fragment>
-          );
-        })}
+    <View style={styles.tracker}>
+      <View style={styles.trackerHead}>
+        {onBack && <BackArrow onPress={onBack} />}
+        <View style={styles.trackerTitle} accessible accessibilityLabel={progressLabel(cur)}>
+          <Text variant="title" importantForAccessibility="no">{now.label}</Text>
+          <Text variant="label" color={palette.navyMuted} importantForAccessibility="no">Step {cur + 1} of 5</Text>
+        </View>
       </View>
-      <Text variant="label" color={palette.navyMuted} style={styles.medium} importantForAccessibility="no">
-        Step {cur + 1} of 5 · <Text variant="label" color={now.text} style={styles.bold800}>{now.label}</Text>
-      </Text>
+      <View style={styles.trackerRow} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        {steps.map((s, i) => (
+          <React.Fragment key={s.id}>
+            {i < cur ? (
+              <View style={[styles.trackerDot, styles.trackerDone, { backgroundColor: s.bg }]}>
+                <IconCheck size={14} color={s.fg} strokeWidth={3} />
+              </View>
+            ) : i === cur ? (
+              <View style={[styles.trackerDot, styles.trackerDone, { backgroundColor: s.bg, boxShadow: `0px 0px 0px 4px ${s.pale}` }]}>
+                <Text variant="label" color={s.fg} style={styles.bold800}>{i + 1}</Text>
+              </View>
+            ) : (
+              <View style={[styles.trackerDot, styles.trackerTodo]}>
+                <Text variant="label" color={palette.navyMuted}>{i + 1}</Text>
+              </View>
+            )}
+            {i < steps.length - 1 && (
+              <View style={[styles.trackerSeg, { backgroundColor: i < cur ? palette.navy : palette.edge }]} />
+            )}
+          </React.Fragment>
+        ))}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  // StepProgress: the tracker at the top of each step.
+  tracker: { gap: space[2] },
+  trackerHead: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
+  trackerTitle: { flex: 1, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  back: { width: 40, height: 40, borderRadius: 20, marginLeft: -8, alignItems: 'center', justifyContent: 'center' },
+  trackerRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 },
+  trackerDot: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  // Ink edge so the pale step colours still read as shapes (3:1 rule).
+  trackerDone: { borderWidth: 2, borderColor: palette.navy },
+  trackerTodo: { backgroundColor: palette.white, borderWidth: 2, borderColor: palette.edge },
+  trackerSeg: { flex: 1, height: 3, borderRadius: 2, marginHorizontal: 4 },
+
   flex: { flex: 1 },
   medium: { fontFamily: fontFamily[500] },
   bold700: { fontFamily: fontFamily[700] },
