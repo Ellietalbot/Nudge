@@ -7,7 +7,7 @@ import {
   JournalEntryRow,
   space,
 } from "@/design-system";
-import { useChildName } from "@/lib/child-name";
+import { useProfiles } from "@/lib/profiles";
 import { goHome } from "@/lib/go-home";
 import { useGotItFromParams } from "@/lib/got-it";
 import { router, useFocusEffect } from "expo-router";
@@ -19,19 +19,23 @@ import { formatEntryDate } from "@/lib/journal-entry";
 import { savedPhotoUri } from "@/lib/saved-photo";
 
 export default function Journal() {
-  const name = useChildName();
+  const { active } = useProfiles();
+  const name = active?.name ?? null;
+  const activeId = active?.id ?? null;
   const [entries, setEntries] = useState<EntryRow[]>([]);
   const db = useSQLiteContext();
   const gotIt = useGotItFromParams();
 
   useFocusEffect(
     useCallback(() => {
-      listEntries(db)
+      if (activeId === null) return;
+      // Only this child's entries: each child has their own journal.
+      listEntries(db, activeId)
         .then(setEntries)
         .catch((error) =>
           console.warn("Couldn't load journal entries:", error),
         );
-    }, [db]),
+    }, [db, activeId]),
   );
 
   return (

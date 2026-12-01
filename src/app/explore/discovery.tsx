@@ -14,6 +14,7 @@ import {
 } from "@/design-system";
 import { ERROR_COPY } from "@/lib/error-copy";
 import { useExploration } from "@/lib/exploration-context";
+import { useProfiles } from "@/lib/profiles";
 import { gotItParams } from "@/lib/got-it";
 import { buildEntry } from "@/lib/journal-entry";
 import { keepPhoto } from "@/lib/saved-photo";
@@ -30,6 +31,7 @@ import { Animated, StyleSheet, View } from "react-native";
 export default function Discovery() {
   const { messages, stepStarts, photoUri, safety, reset } = useExploration();
   const db = useSQLiteContext();
+  const { active } = useProfiles();
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const reduceMotion = useReduceMotion();
@@ -46,13 +48,14 @@ export default function Discovery() {
 
   async function save(then: "journal" | "explore") {
     if (saving) return; // a second tap while saving would save twice
+    if (!active) return; // can't happen: exploring needs a child
     setSaving(true);
     setSaveFailed(false);
     try {
       const photoPath = photoUri ? await keepPhoto(photoUri) : null;
       const entry = buildEntry(messages, stepStarts, photoPath, safety);
-      const id = await saveExploration(db, entry);
-      console.log(`Saved journal entry ${id}: ${entry.chat.length} messages, photo ${photoPath ?? "none"}`);
+      const id = await saveExploration(db, entry, active.id);
+      console.log(`Saved journal entry ${id} for profile ${active.id}: ${entry.chat.length} messages, photo ${photoPath ?? "none"}`);
       router.dismissTo("/"); // close the exploration, back to Home
       if (then === "journal") {
         router.push({ pathname: "/journal", params: gotItParams("Saved to your journal!") });

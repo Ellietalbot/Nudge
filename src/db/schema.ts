@@ -74,3 +74,18 @@ export const migrationV3 = `CREATE TABLE IF NOT EXISTS usage_sessions (
   ended_at TEXT NOT NULL,
   CHECK (ended_at >= started_at)
 );`;
+
+// v4: more than one child on the device. Each journal entry and each app-time
+// visit belongs to one child. ALTER, not CREATE: real entries exist. Existing
+// rows start with no child; initDb gives them to the first child (the one from
+// the old setup screen), so nothing already saved is lost.
+export const migrationV4 = `CREATE TABLE IF NOT EXISTS child_profiles (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+ALTER TABLE journal_entries
+  ADD COLUMN profile_id INTEGER REFERENCES child_profiles(id) ON DELETE CASCADE;
+ALTER TABLE usage_sessions
+  ADD COLUMN profile_id INTEGER REFERENCES child_profiles(id) ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS journal_entries_profile ON journal_entries(profile_id);`;

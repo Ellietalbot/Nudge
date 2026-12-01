@@ -1,9 +1,3 @@
-import { createContext, useContext } from "react";
-
-// The child's first name from the setup screen. It stays on the device and is
-// never sent to Claude. Null until setup is done.
-export const ChildNameContext = createContext<string | null>(null);
-
-export function useChildName() {
-  return useContext(ChildNameContext);
-}
+// The exploring child's first name now comes from their profile (see
+// profiles.tsx). Kept so screens can still import useChildName from here.
+export { useChildName } from "./profiles";

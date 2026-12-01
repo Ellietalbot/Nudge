@@ -1,3 +1,4 @@
+import { profileColour } from "@/components/profile-picker";
 import { bleed, Screen } from "@/components/screen";
 import { listEntries } from "@/db/journal";
 import {
@@ -18,7 +19,7 @@ import {
   space,
   step,
 } from "@/design-system";
-import { useChildName } from "@/lib/child-name";
+import { useProfiles } from "@/lib/profiles";
 import { savedPhotoUri } from "@/lib/saved-photo";
 import { router, useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
@@ -55,7 +56,12 @@ const GREETING = "What makes you curious today?";
 const ROBOT_LINE = "I'm Nudge, your robot science helper.";
 
 export default function Home() {
-  const name = useChildName() ?? "Explorer";
+  const { profiles, active, openPicker } = useProfiles();
+  const name = active?.name ?? "Explorer";
+  const activeId = active?.id ?? null;
+  // With more than one child, the name badge switches who's exploring.
+  const canSwitch = profiles.length > 1;
+  const badgeColour = profileColour(Math.max(0, profiles.findIndex((p) => p.id === activeId)));
   const db = useSQLiteContext();
   const [found, setFound] = useState<number | null>(null);
   // The newest discovery that has a photo: shown taped on the journal card.
@@ -64,24 +70,21 @@ export default function Home() {
 
   useFocusEffect(
     useCallback(() => {
-      listEntries(db)
+      if (activeId === null) return;
+      listEntries(db, activeId)
         .then((rows) => {
           setFound(rows.length);
           setLatestPhoto(rows.find((r) => r.photo_path)?.photo_path ?? null);
         })
         .catch((error) => console.warn("Couldn't count journal entries:", error));
-    }, [db]),
+    }, [db, activeId]),
   );
 
   return (
     <Screen topColor={palette.blue}>
       <View style={[bleed, styles.stage]}>
         <View style={styles.topRow}>
-          <View style={styles.avatar} accessible accessibilityLabel={`${name}'s explorer badge`}>
-            <Text variant="title" color={palette.navy}>
-              {name.charAt(0).toUpperCase()}
-            </Text>
-          </View>
+          <NameBadge name={name} colour={badgeColour} onPress={canSwitch ? openPicker : undefined} />
           <Text variant="heading" color={palette.white} style={styles.hello} numberOfLines={1}>
             Hi, {name}!
           </Text>
@@ -128,6 +131,37 @@ export default function Home() {
 
       <CuriosityCard text={curiosity} onPress={() => router.push("/explore")} />
     </Screen>
+  );
+}
+
+/** The child's initial. With more than one child it's a button that opens "Who's exploring?". */
+function NameBadge({ name, colour, onPress }: { name: string; colour: string; onPress?: () => void }) {
+  const [focused, setFocused] = useState(false);
+  const letter = (
+    <Text variant="title" color={palette.navy}>
+      {name.charAt(0).toUpperCase()}
+    </Text>
+  );
+  if (!onPress) {
+    return (
+      <View style={[styles.avatar, { backgroundColor: colour }]} accessible accessibilityLabel={`${name}'s explorer badge`}>
+        {letter}
+      </View>
+    );
+  }
+  return (
+    <Pressable
+      onPress={onPress}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      hitSlop={hitSlopFor(60)}
+      accessibilityRole="button"
+      accessibilityLabel={`${name}. Switch explorer`}
+      accessibilityHint="Shows who's exploring, so someone else can choose their name"
+      style={({ pressed }) => [styles.avatar, { backgroundColor: colour }, pressed && { opacity: 0.8 }, focused && focusRing]}
+    >
+      {letter}
+    </Pressable>
   );
 }
 

@@ -10,7 +10,14 @@ import {
   listEntries,
   saveExploration,
 } from "../src/db/journal";
-import { migrationV2, schema } from "../src/db/schema";
+import { addProfile, adoptFirstChild, listProfiles } from "../src/db/profiles";
+import {
+  migrationV2,
+  migrationV3,
+  migrationV4,
+  schema,
+} from "../src/db/schema";
+import { saveUsageSession, usageSecondsSince } from "../src/db/usage";
 import type { JournalEntryData } from "../src/lib/journal-entry";
 
 let failures = 0;
@@ -34,6 +41,7 @@ function fakeExpoDb(sqlite: DatabaseSync) {
     },
   };
   return {
+    runAsync: txn.runAsync,
     async getAllAsync(sql: string, ...params: (string | number | null)[]) {
       return sqlite.prepare(sql).all(...params);
     },
@@ -80,10 +88,13 @@ async function main() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(schema);
   sqlite.exec(migrationV2);
+  sqlite.exec(migrationV3);
+  sqlite.exec(migrationV4);
   const db = fakeExpoDb(sqlite);
+  const kid = await addProfile(db, "Ava");
 
   console.log("\nSaving one exploration");
-  const id = await saveExploration(db, entry);
+  const id = await saveExploration(db, entry, kid);
   check("returns the new id", id, 1);
   check(
     "one journal entry",
@@ -131,12 +142,16 @@ async function main() {
   console.log("\nA second save gets its own id");
   check(
     "returns 2",
-    await saveExploration(db, {
-      ...entry,
-      inputType: "text",
-      photoPath: null,
-      safety: "none",
-    }),
+    await saveExploration(
+      db,
+      {
+        ...entry,
+        inputType: "text",
+        photoPath: null,
+        safety: "none",
+      },
+      kid,
+    ),
     2,
   );
   check(
@@ -152,7 +167,7 @@ async function main() {
   } as unknown as JournalEntryData;
   let threw = false;
   try {
-    await saveExploration(db, bad);
+    await saveExploration(db, bad, kid);
   } catch {
     threw = true;
   }
@@ -169,7 +184,7 @@ async function main() {
   );
 
   console.log("\nListing entries");
-  const rows = await listEntries(db);
+  const rows = await listEntries(db, kid);
   check("two rows (the failed save isn't there)", rows.length, 2);
   // Both saves happen in the same second, so this tests the `e.id DESC` tie-breaker.
   check(
@@ -219,7 +234,7 @@ async function main() {
   check("an id that doesn't exist → null", await getEntrySummary(db, 99), null);
 
   console.log("\nDashboard rows");
-  const dash = await listDashboardEntries(db);
+  const dash = await listDashboardEntries(db, kid);
   check(
     "newest first",
     dash.map((r) => r.id),
@@ -258,14 +273,155 @@ async function main() {
     dash.map((r) => r.message_count),
     [3, 3],
   );
-  await saveExploration(db, { ...entry, chat: [] });
-  const withEmpty = await listDashboardEntries(db);
+  await saveExploration(db, { ...entry, chat: [] }, kid);
+  const withEmpty = await listDashboardEntries(db, kid);
   check(
     "an entry with no messages still shows, with 0",
     { id: withEmpty[0].id, message_count: withEmpty[0].message_count },
     { id: 3, message_count: 0 },
   );
 
+  await profileChecks();
+
   console.log(failures === 0 ? "\nAll passed 🎉" : `\n${failures} failed`);
 }
 main();
+
+// More than one child: each child's journal, dashboard and app time are their
+// own, and an old single-child phone keeps its entries after the upgrade.
+async function profileChecks() {
+  console.log("\nUpgrading a one-child phone (before v4)");
+  const old = new DatabaseSync(":memory:");
+  old.exec(schema);
+  old.exec(migrationV2);
+  old.exec(migrationV3);
+  const oldDb = fakeExpoDb(old);
+  // Two entries and a visit saved the old way, with no child on them.
+  old.exec(
+    "INSERT INTO journal_entries (input_type) VALUES ('photo'), ('text')",
+  );
+  old.exec(
+    "INSERT INTO usage_sessions (started_at, ended_at) VALUES ('2026-11-30T10:00:00.000Z', '2026-11-30T10:05:00.000Z')",
+  );
+  old.exec(migrationV4);
+  check(
+    "no old name → no profile made",
+    await adoptFirstChild(oldDb, null),
+    null,
+  );
+  check(
+    "blank old name → no profile made",
+    await adoptFirstChild(oldDb, "  "),
+    null,
+  );
+  const first = await adoptFirstChild(oldDb, " Ava ");
+  check("the old child becomes profile 1", first, 1);
+  check("their name is trimmed", await listProfiles(oldDb), [
+    { id: 1, name: "Ava" },
+  ]);
+  check("they keep both old entries", (await listEntries(oldDb, 1)).length, 2);
+  check(
+    "they keep their app time",
+    Math.round(
+      await usageSecondsSince(oldDb, 1, new Date("2026-11-30T00:00:00.000Z")),
+    ),
+    300,
+  );
+  check(
+    "running it again does nothing",
+    await adoptFirstChild(oldDb, "Ava"),
+    null,
+  );
+  check("still one profile", (await listProfiles(oldDb)).length, 1);
+
+  console.log("\nTwo children, separate journals");
+  const two = new DatabaseSync(":memory:");
+  two.exec(schema);
+  two.exec(migrationV2);
+  two.exec(migrationV3);
+  two.exec(migrationV4);
+  two.exec("PRAGMA foreign_keys = ON");
+  const db = fakeExpoDb(two);
+  const ava = await addProfile(db, "Ava");
+  const sam = await addProfile(db, "Sam");
+  check("profiles listed oldest first", await listProfiles(db), [
+    { id: ava, name: "Ava" },
+    { id: sam, name: "Sam" },
+  ]);
+  let emptyThrew = false;
+  try {
+    await addProfile(db, "   ");
+  } catch {
+    emptyThrew = true;
+  }
+  check("an empty name is refused", emptyThrew, true);
+
+  const avaEntry = await saveExploration(
+    db,
+    { ...entry, childQuestion: "Ava's question" },
+    ava,
+  );
+  const samEntry = await saveExploration(
+    db,
+    { ...entry, childQuestion: "Sam's question" },
+    sam,
+  );
+  await saveExploration(db, { ...entry, childQuestion: "Sam's second" }, sam);
+  check(
+    "Ava's journal shows only Ava's entry",
+    (await listEntries(db, ava)).map((r) => r.child_question_text),
+    ["Ava's question"],
+  );
+  check(
+    "Sam's journal shows only Sam's entries",
+    (await listEntries(db, sam)).map((r) => r.child_question_text),
+    ["Sam's second", "Sam's question"],
+  );
+  check(
+    "dashboard for Ava shows only Ava's entry",
+    (await listDashboardEntries(db, ava)).map((r) => r.id),
+    [avaEntry],
+  );
+  check(
+    "dashboard for Sam doesn't include Ava's",
+    (await listDashboardEntries(db, sam)).some((r) => r.id === avaEntry),
+    false,
+  );
+  check(
+    "Sam's entry still opens by id",
+    (await getEntryChat(db, samEntry)).length,
+    3,
+  );
+  let badKidThrew = false;
+  try {
+    await saveExploration(db, entry, 99);
+  } catch {
+    badKidThrew = true;
+  }
+  check("saving for a child who doesn't exist fails", badKidThrew, true);
+
+  console.log("\nApp time per child");
+  const midnight = new Date("2026-11-30T00:00:00.000Z");
+  await saveUsageSession(
+    db,
+    ava,
+    new Date("2026-11-30T09:00:00.000Z"),
+    new Date("2026-11-30T09:10:00.000Z"),
+  );
+  await saveUsageSession(
+    db,
+    sam,
+    new Date("2026-11-30T09:10:00.000Z"),
+    new Date("2026-11-30T09:13:00.000Z"),
+  );
+  check(
+    "Ava: 10 minutes",
+    Math.round(await usageSecondsSince(db, ava, midnight)),
+    600,
+  );
+  check(
+    "Sam: 3 minutes",
+    Math.round(await usageSecondsSince(db, sam, midnight)),
+    180,
+  );
+}

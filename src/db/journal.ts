@@ -8,6 +8,7 @@ import type { SQLiteDatabase } from "expo-sqlite";
 export async function saveExploration(
   db: SQLiteDatabase,
   data: JournalEntryData,
+  profileId: number,
 ): Promise<number> {
   let entryId = 0;
 
@@ -15,9 +16,10 @@ export async function saveExploration(
   // use `txn`, not `db`. If anything throws, SQLite rolls everything back.
   await db.withExclusiveTransactionAsync(async (txn) => {
     const entry = await txn.runAsync(
-      "INSERT INTO journal_entries (input_type, safety_level) VALUES (?, ?)",
+      "INSERT INTO journal_entries (input_type, safety_level, profile_id) VALUES (?, ?, ?)",
       data.inputType,
       data.safety,
+      profileId,
     );
     entryId = entry.lastInsertRowId;
 
@@ -87,15 +89,21 @@ export type DashboardRow = {
   message_count: number;
 };
 
-// One row per saved exploration, newest first: what the journal list shows.
-export async function listEntries(db: SQLiteDatabase): Promise<EntryRow[]> {
+// One row per saved exploration for one child, newest first: what the
+// journal list shows. Another child's entries never appear.
+export async function listEntries(
+  db: SQLiteDatabase,
+  profileId: number,
+): Promise<EntryRow[]> {
   return db.getAllAsync<EntryRow>(
     `SELECT e.id, e.created_at, o.photo_path, a.child_question_text, r.finding_text
    FROM journal_entries e
    LEFT JOIN step_observe o ON o.journal_entry_id = e.id
    LEFT JOIN step_ask     a ON a.journal_entry_id = e.id
    LEFT JOIN step_reflect r ON r.journal_entry_id = e.id
+   WHERE e.profile_id = ?
    ORDER BY e.created_at DESC, e.id DESC`,
+    profileId,
   );
 }
 
@@ -113,10 +121,11 @@ export async function getEntryChat(
   );
 }
 
-// One row per saved exploration, newest first, with every step's main line
-// and the chat length: what the parent dashboard shows.
+// One row per saved exploration for one child, newest first, with every
+// step's main line and the chat length: what the parent dashboard shows.
 export async function listDashboardEntries(
   db: SQLiteDatabase,
+  profileId: number,
 ): Promise<DashboardRow[]> {
   return db.getAllAsync<DashboardRow>(
     `SELECT e.id, e.created_at, e.input_type, e.safety_level, o.photo_path,
@@ -132,7 +141,9 @@ export async function listDashboardEntries(
    LEFT JOIN step_hypothesize h ON h.journal_entry_id = e.id
    LEFT JOIN step_investigate i ON i.journal_entry_id = e.id
    LEFT JOIN step_reflect     r ON r.journal_entry_id = e.id
+   WHERE e.profile_id = ?
    ORDER BY e.created_at DESC, e.id DESC`,
+    profileId,
   );
 }
 

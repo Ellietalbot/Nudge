@@ -29,7 +29,8 @@ import {
   steps,
   type StepId,
 } from "@/design-system";
-import { useChildName } from "@/lib/child-name";
+import type { Profile } from "@/db/profiles";
+import { useProfiles } from "@/lib/profiles";
 import { goHome } from "@/lib/go-home";
 import { findInterest, starterSuggestions, type Suggestion } from "@/lib/interests";
 import { formatEntryDateTime } from "@/lib/journal-entry";
@@ -113,22 +114,31 @@ const SAFETY_NOTE: Record<NudgeSafety, string | null> = {
 // ── Screen ─────────────────────────────────────────────────────────────────
 
 export default function Dashboard() {
-  const name = useChildName() ?? "Your explorer";
+  const { profiles, active } = useProfiles();
+  // Which child's week the grown-up is looking at. Starts on whoever is
+  // exploring; the chips switch it without changing who's exploring.
+  const [viewId, setViewId] = useState<number | null>(active?.id ?? null);
+  const viewing = profiles.find((p) => p.id === viewId) ?? active;
+  const viewingId = viewing?.id ?? null;
+  const name = viewing?.name ?? "Your explorer";
   const db = useSQLiteContext();
   const [entries, setEntries] = useState<DashboardRow[]>([]);
   const [usageSeconds, setUsageSeconds] = useState(0);
 
   useFocusEffect(
     useCallback(() => {
-      listDashboardEntries(db)
+      if (viewingId === null) return;
+      listDashboardEntries(db, viewingId)
         .then(setEntries)
         .catch((error) => console.warn("Couldn't load the dashboard:", error));
-      // Today only: from midnight, plus the visit that's running now.
+      // Today only: from midnight, plus the visit that's running now (which
+      // belongs to the child exploring, so only counts for them).
       const today = startOfToday();
-      usageSecondsSince(db, today)
-        .then((saved) => setUsageSeconds(saved + currentSessionSeconds(new Date(), today)))
+      const running = viewingId === active?.id ? currentSessionSeconds(new Date(), today) : 0;
+      usageSecondsSince(db, viewingId, today)
+        .then((saved) => setUsageSeconds(saved + running))
         .catch((error) => console.warn("Couldn't load app time:", error));
-    }, [db]),
+    }, [db, viewingId, active?.id]),
   );
 
   const interest = findInterest(
@@ -144,6 +154,9 @@ export default function Dashboard() {
     <Screen topColor={palette.blue}>
       <View style={[bleed, styles.stage]}>
         <Header name={name} />
+        {profiles.length > 1 && (
+          <ChildChips profiles={profiles} selectedId={viewingId} onSelect={setViewId} />
+        )}
         <WeekCard days={days} count={thisWeek} usage={formatDuration(usageSeconds)} />
       </View>
 
@@ -205,6 +218,50 @@ function Header({ name }: { name: string }) {
         icon={<IconLock size={20} color={palette.navy} />}
       />
     </View>
+  );
+}
+
+/** One pill per child: whose week the dashboard shows. */
+function ChildChips({
+  profiles,
+  selectedId,
+  onSelect,
+}: {
+  profiles: Profile[];
+  selectedId: number | null;
+  onSelect: (id: number) => void;
+}) {
+  return (
+    <View style={styles.chips} accessibilityRole="tablist" accessibilityLabel="Choose a child">
+      {profiles.map((p) => (
+        <ChildChip key={p.id} name={p.name} selected={p.id === selectedId} onPress={() => onSelect(p.id)} />
+      ))}
+    </View>
+  );
+}
+
+function ChildChip({ name, selected, onPress }: { name: string; selected: boolean; onPress: () => void }) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <Pressable
+      onPress={onPress}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      hitSlop={hitSlopFor(44)}
+      accessibilityRole="tab"
+      accessibilityLabel={`${name}'s week`}
+      accessibilityState={{ selected }}
+      style={({ pressed }) => [
+        styles.chip,
+        selected && styles.chipSelected,
+        pressed && { opacity: 0.8 },
+        focused && focusRing,
+      ]}
+    >
+      <Text variant="label" color={selected ? palette.white : palette.navy} numberOfLines={1}>
+        {name}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -487,6 +544,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: space[2], marginBottom: space[4] },
+  chip: {
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: space[4],
+    borderRadius: radius.pill,
+    backgroundColor: palette.white,
+    borderWidth: 2,
+    borderColor: palette.white,
+  },
+  chipSelected: { backgroundColor: palette.navy, borderColor: palette.white },
 
   sectionLabel: { marginTop: space[4], marginBottom: space[1] },
 
