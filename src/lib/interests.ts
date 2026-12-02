@@ -10,7 +10,7 @@ type Topic = Interest & { words: string[] };
 const TOPICS: Topic[] = [
   {
     topic: "bugs and creepy-crawlies",
-    words: ["bug", "ant", "bee", "spider", "worm", "beetle", "butterfly", "caterpillar", "snail", "insect", "ladybug", "ladybird", "fly", "moth", "slug", "web"],
+    words: ["bug", "ant", "bee", "spider", "worm", "beetle", "butterfly", "caterpillar", "snail", "insect", "ladybug", "ladybird", "moth", "slug", "web"],
     suggestions: [
       { title: "Bug hunt", idea: "Flip a log or rock together and count what lives underneath. Put it back gently after." },
       { title: "Worm hotel", idea: "Layer soil and sand in a clear jar, add a few worms and leaves, and check the tunnels each day." },
@@ -106,6 +106,20 @@ const STARTER: Suggestion[] = [
   { title: "Look closer", idea: "Give them a magnifying glass and ten minutes in the backyard or a park." },
 ];
 
+// A topic needs at least this many matching words before it's named, so one
+// passing mention doesn't decide what the child is "into".
+const MIN_MATCHES = 2;
+
+/** "bug" matches "bug", "bugs", "bushes"-style "-es", and "berry" → "berries". */
+function matches(word: string, key: string): boolean {
+  return (
+    word === key ||
+    word === `${key}s` ||
+    word === `${key}es` ||
+    (key.endsWith("y") && word === `${key.slice(0, -1)}ies`)
+  );
+}
+
 /** The topic that comes up most in these texts, or null if none stands out. */
 export function findInterest(texts: (string | null)[]): Interest | null {
   const words = texts
@@ -115,10 +129,10 @@ export function findInterest(texts: (string | null)[]): Interest | null {
     .split(/[^a-z']+/)
     .map((w) => w.replace(/'s$/, ""));
   let best: Topic | null = null;
-  let bestCount = 0;
+  let bestCount = MIN_MATCHES - 1;
   for (const topic of TOPICS) {
     const count = words.filter((w) =>
-      topic.words.some((k) => w === k || w === `${k}s` || w === `${k}es`),
+      topic.words.some((k) => matches(w, k)),
     ).length;
     if (count > bestCount) {
       best = topic;
@@ -129,3 +143,19 @@ export function findInterest(texts: (string | null)[]): Interest | null {
 }
 
 export const starterSuggestions = STARTER;
+
+/**
+ * `count` ideas from the list, starting at a different one each day so every
+ * idea gets a turn. Stays the same all day, so it doesn't shuffle mid-visit.
+ */
+export function ideasForToday(
+  list: Suggestion[],
+  count: number,
+  now = new Date(),
+): Suggestion[] {
+  if (list.length <= count) return list;
+  const day = Math.floor(
+    Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000,
+  );
+  return Array.from({ length: count }, (_, i) => list[(day + i) % list.length]);
+}

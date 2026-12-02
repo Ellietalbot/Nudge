@@ -153,6 +153,18 @@ export const status = {
 /** Nudge's chat bubble is always pale blue. */
 export const nudgeBubble = "#E0E6FC"; // pale stage blue
 export const childBubble = palette.navy;
+/** Behind Nudge's face on Home: a stronger blue than the bubble, so the tile reads as a shape. */
+export const nudgeTile = "#A9B9F7";
+
+/**
+ * Tiles for saved discoveries that have no photo (Home and the grown-ups
+ * dashboard). Bright step colours in turn, so a row of them looks like a
+ * sticker sheet. Here they mean "one of your finds", not a step.
+ */
+const DISCOVERY_COLOURS = ["#F4A6C6", "#F8C93C", "#3C9A57", "#F2552C"] as const;
+export function discoveryColour(index: number): string {
+  return DISCOVERY_COLOURS[index % DISCOVERY_COLOURS.length];
+}
 
 /** Figtree via @expo-google-fonts/figtree (see fonts.ts). */
 export const fontFamily = {

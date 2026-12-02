@@ -1,23 +1,23 @@
 import { profileColour } from "@/components/profile-picker";
-import { bleed, Screen } from "@/components/screen";
+import { Screen } from "@/components/screen";
 import { listEntries } from "@/db/journal";
 import {
   IconBookOpen,
   IconCamera,
   IconChevronRight,
+  IconLightbulb,
   IconLock,
-  IconSearch,
+  IconPencil,
   Illustration,
   ReadAloudButton,
   Text,
+  discoveryColour,
   focusRing,
-  hairline,
-  hitSlopFor,
+  nudgeBubble,
+  nudgeTile,
   palette,
   radius,
-  shadow,
   space,
-  step,
 } from "@/design-system";
 import { useProfiles } from "@/lib/profiles";
 import { savedPhotoUri } from "@/lib/saved-photo";
@@ -28,7 +28,7 @@ import { Image, Pressable, StyleSheet, View } from "react-native";
 
 // Look-closer challenges for kids who don't know what to explore. They're
 // things to notice (Observe), not questions to answer, so the 5 steps still
-// start from looking. One a day, the same all day.
+// start from looking. "Give me an idea" starts on today's and steps through.
 const CURIOSITIES = [
   "Find a leaf. How many points does it have?",
   "Look at the clouds. What shapes can you see?",
@@ -46,14 +46,19 @@ const CURIOSITIES = [
   "Look at your shoes. What's stuck on the bottom?",
 ];
 
-function curiosityOfTheDay(now = new Date()): string {
-  const day = Math.floor((now.getTime() - new Date(now.getFullYear(), 0, 0).getTime()) / 86_400_000);
-  return CURIOSITIES[day % CURIOSITIES.length];
+function dayOfYear(now = new Date()): number {
+  return Math.floor(
+    (now.getTime() - new Date(now.getFullYear(), 0, 0).getTime()) / 86_400_000,
+  );
 }
 
 // What Nudge says on Home. It names itself as a robot every time (FR13).
 const GREETING = "What makes you curious today?";
 const ROBOT_LINE = "I'm Nudge, your robot science helper.";
+// How many discoveries to show in the stack on the journal row.
+const STACK = 3;
+
+type Recent = { id: number; photo_path: string | null };
 
 export default function Home() {
   const { profiles, active, openPicker } = useProfiles();
@@ -61,12 +66,17 @@ export default function Home() {
   const activeId = active?.id ?? null;
   // With more than one child, the name badge switches who's exploring.
   const canSwitch = profiles.length > 1;
-  const badgeColour = profileColour(Math.max(0, profiles.findIndex((p) => p.id === activeId)));
+  const badgeColour = profileColour(
+    Math.max(
+      0,
+      profiles.findIndex((p) => p.id === activeId),
+    ),
+  );
   const db = useSQLiteContext();
   const [found, setFound] = useState<number | null>(null);
-  // The newest discovery that has a photo: shown taped on the journal card.
-  const [latestPhoto, setLatestPhoto] = useState<string | null>(null);
-  const curiosity = curiosityOfTheDay();
+  const [recent, setRecent] = useState<Recent[]>([]);
+  // null = Nudge's greeting; a number = how many ideas they've asked for.
+  const [ideas, setIdeas] = useState<number | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -74,68 +84,99 @@ export default function Home() {
       listEntries(db, activeId)
         .then((rows) => {
           setFound(rows.length);
-          setLatestPhoto(rows.find((r) => r.photo_path)?.photo_path ?? null);
+          setRecent(rows.slice(0, STACK));
         })
-        .catch((error) => console.warn("Couldn't count journal entries:", error));
+        .catch((error) =>
+          console.warn("Couldn't count journal entries:", error),
+        );
     }, [db, activeId]),
   );
 
+  const idea =
+    ideas === null
+      ? null
+      : CURIOSITIES[(dayOfYear() + ideas) % CURIOSITIES.length];
+  const said = idea ? `Here's an idea. ${idea}` : GREETING;
+
   return (
-    <Screen topColor={palette.blue}>
-      <View style={[bleed, styles.stage]}>
-        <View style={styles.topRow}>
-          <NameBadge name={name} colour={badgeColour} onPress={canSwitch ? openPicker : undefined} />
-          <Text variant="heading" color={palette.white} style={styles.hello} numberOfLines={1}>
-            Hi, {name}!
-          </Text>
-          <GrownUpsPill onPress={() => router.push("/grown-ups")} />
-        </View>
+    <Screen>
+      <View style={styles.topRow}>
+        <NameBadge
+          name={name}
+          colour={badgeColour}
+          onPress={canSwitch ? openPicker : undefined}
+        />
+        <Text variant="title" style={styles.flex} numberOfLines={1}>
+          {name}
+        </Text>
+        <GrownUpsButton onPress={() => router.push("/grown-ups")} />
+      </View>
 
-        <View style={styles.robot} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-          <View style={styles.blob} />
-          {/* Wrapped so it paints above the blob on web too. */}
-          <View>
-            <Illustration name="robotPointing" size={136} />
-          </View>
+      {/* Nudge's first message, the same shape as in the exploration chat. */}
+      <View style={styles.message}>
+        <View
+          style={styles.avatar}
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+        >
+          <Illustration name="robotFace" size={40} />
         </View>
-
-        <View style={styles.greeting}>
-          <Text variant="heading" color={palette.white} align="center" accessibilityRole="header">
-            {GREETING}
+        <View style={styles.bubble}>
+          <Text variant="heading" accessibilityRole="header">
+            Hi {name}!
           </Text>
-          <Text variant="body" color={palette.white} align="center">
+          <Text variant="reading" accessibilityLiveRegion="polite">
+            {said}
+          </Text>
+          <Text variant="caption" color={palette.navyMuted}>
             {ROBOT_LINE}
           </Text>
           <View style={styles.readAloud}>
-            <ReadAloudButton text={`${GREETING} ${ROBOT_LINE}`} />
+            {/* key: a new idea resets the button if it was reading the old one */}
+            <ReadAloudButton
+              key={said}
+              text={`Hi ${name}! ${said} ${ROBOT_LINE}`}
+            />
           </View>
         </View>
       </View>
 
-      <ExploreCard onPress={() => router.push("/explore")} />
+      {/* The child's answers, on the child's side like quick replies. */}
+      <View style={styles.replies}>
+        <Reply
+          label="I found something!"
+          hint="Take a photo or tell Nudge what you found"
+          primary
+          icon={(c) => <IconCamera size={26} color={c} />}
+          onPress={() => router.push("/explore")}
+        />
+        <Reply
+          label={idea ? "Another idea" : "Give me an idea"}
+          hint="Nudge suggests something to look for"
+          icon={(c) => <IconLightbulb size={26} color={c} />}
+          onPress={() => setIdeas((n) => (n === null ? 0 : n + 1))}
+        />
+      </View>
 
-      <BigCard
-        label="My discoveries"
-        sub={
-          found === null
-            ? "See what you found out"
-            : found === 0
-              ? "Your first discovery is waiting"
-              : `${found} ${found === 1 ? "thing" : "things"} you found out`
-        }
-        tile={step("observe").bg}
-        icon={(c) => <IconBookOpen size={30} color={c} />}
-        photoUri={latestPhoto ? savedPhotoUri(latestPhoto) : undefined}
+      <JournalRow
+        found={found}
+        recent={recent}
         onPress={() => router.push("/journal")}
       />
-
-      <CuriosityCard text={curiosity} onPress={() => router.push("/explore")} />
     </Screen>
   );
 }
 
 /** The child's initial. With more than one child it's a button that opens "Who's exploring?". */
-function NameBadge({ name, colour, onPress }: { name: string; colour: string; onPress?: () => void }) {
+function NameBadge({
+  name,
+  colour,
+  onPress,
+}: {
+  name: string;
+  colour: string;
+  onPress?: () => void;
+}) {
   const [focused, setFocused] = useState(false);
   const letter = (
     <Text variant="title" color={palette.navy}>
@@ -144,7 +185,11 @@ function NameBadge({ name, colour, onPress }: { name: string; colour: string; on
   );
   if (!onPress) {
     return (
-      <View style={[styles.avatar, { backgroundColor: colour }]} accessible accessibilityLabel={`${name}'s explorer badge`}>
+      <View
+        style={[styles.badge, { backgroundColor: colour }]}
+        accessible
+        accessibilityLabel={`${name}'s explorer badge`}
+      >
         {letter}
       </View>
     );
@@ -154,93 +199,59 @@ function NameBadge({ name, colour, onPress }: { name: string; colour: string; on
       onPress={onPress}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
-      hitSlop={hitSlopFor(60)}
       accessibilityRole="button"
       accessibilityLabel={`${name}. Switch explorer`}
       accessibilityHint="Shows who's exploring, so someone else can choose their name"
-      style={({ pressed }) => [styles.avatar, { backgroundColor: colour }, pressed && { opacity: 0.8 }, focused && focusRing]}
+      style={({ pressed }) => [
+        styles.badge,
+        { backgroundColor: colour },
+        pressed && styles.pressed,
+        focused && focusRing,
+      ]}
     >
       {letter}
     </Pressable>
   );
 }
 
-/** Small and quiet on purpose: grown-ups find it, children aren't invited to tap it. */
-function GrownUpsPill({ onPress }: { onPress: () => void }) {
+/** Easy for a grown-up to spot; the PIN keeps children out. */
+function GrownUpsButton({ onPress }: { onPress: () => void }) {
   const [focused, setFocused] = useState(false);
   return (
     <Pressable
       onPress={onPress}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
-      hitSlop={hitSlopFor(36)}
       accessibilityRole="button"
       accessibilityLabel="Grown-ups"
       accessibilityHint="Opens the grown-ups area. It needs the PIN."
-      style={({ pressed }) => [styles.grownUps, pressed && { opacity: 0.7 }, focused && focusRing]}
-    >
-      <IconLock size={14} color={palette.navyMuted} />
-      <Text variant="caption" color={palette.navyMuted}>
-        Grown-ups
-      </Text>
-    </Pressable>
-  );
-}
-
-/** The main thing to do: big, ink, and the first thing under the greeting. */
-function ExploreCard({ onPress }: { onPress: () => void }) {
-  const [focused, setFocused] = useState(false);
-  return (
-    <Pressable
-      onPress={onPress}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
-      accessibilityRole="button"
-      accessibilityLabel="Explore something"
-      accessibilityHint="Take a photo or tell Nudge what you found"
       style={({ pressed }) => [
-        styles.explore,
-        {
-          boxShadow: pressed ? undefined : shadow.press(palette.navyPress, 6),
-          transform: [{ translateY: pressed ? 6 : 0 }],
-        },
+        styles.grownUps,
+        pressed && styles.pressed,
         focused && focusRing,
       ]}
     >
-      <View style={styles.exploreTop}>
-        <View style={[styles.exploreTile, { backgroundColor: step("ask").bg }]}>
-          <IconCamera size={34} color={palette.navy} />
-        </View>
-        <IconChevronRight size={28} color={palette.white} />
-      </View>
-      <Text variant="heading" color={palette.white}>
-        Explore something
-      </Text>
-      <Text variant="reading" color={palette.white}>
-        Take a photo or tell Nudge what you found.
-      </Text>
+      <IconLock size={18} color={palette.navy} />
+      <Text variant="label">Grown-ups</Text>
     </Pressable>
   );
 }
 
-/** A second, smaller choice: white with an edge. */
-function BigCard({
+function Reply({
   label,
-  sub,
-  tile,
+  hint,
+  primary = false,
   icon,
-  photoUri,
   onPress,
 }: {
   label: string;
-  sub: string;
-  tile: string;
+  hint: string;
+  primary?: boolean;
   icon: (color: string) => React.ReactNode;
-  /** When set, a taped photo sticker replaces the icon tile. */
-  photoUri?: string;
   onPress: () => void;
 }) {
   const [focused, setFocused] = useState(false);
+  const fg = primary ? palette.white : palette.navy;
   return (
     <Pressable
       onPress={onPress}
@@ -248,171 +259,181 @@ function BigCard({
       onBlur={() => setFocused(false)}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityHint={sub}
+      accessibilityHint={hint}
       style={({ pressed }) => [
-        styles.card,
-        {
-          boxShadow: pressed ? undefined : shadow.press(palette.skyPress, 5),
-          transform: [{ translateY: pressed ? 5 : 0 }],
-        },
+        styles.reply,
+        primary && styles.replyPrimary,
+        pressed && styles.pressed,
         focused && focusRing,
       ]}
     >
-      {photoUri ? (
-        <View style={styles.sticker} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-          <View style={styles.stickerInner}>
-            <Image source={{ uri: photoUri }} style={styles.stickerPhoto} />
-          </View>
-          <View style={styles.stickerTape} />
-        </View>
-      ) : (
-        <View style={[styles.cardIcon, { backgroundColor: tile }]}>{icon(palette.navy)}</View>
-      )}
-      <View style={styles.cardText}>
-        <Text variant="title">{label}</Text>
-        <Text variant="body" color={palette.navyMuted}>
-          {sub}
-        </Text>
-      </View>
-      <IconChevronRight size={26} color={palette.navy} />
+      {icon(fg)}
+      <Text variant="button" color={fg}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
 
-/** Today's look-closer challenge, for when they don't know what to explore. */
-function CuriosityCard({ text, onPress }: { text: string; onPress: () => void }) {
+/** One quiet row: the newest finds stacked like stickers, then the count. */
+function JournalRow({
+  found,
+  recent,
+  onPress,
+}: {
+  found: number | null;
+  recent: Recent[];
+  onPress: () => void;
+}) {
   const [focused, setFocused] = useState(false);
-  const ask = step("ask");
+  const sub =
+    found === null
+      ? "See what you found out"
+      : found === 0
+        ? "Your first discovery is waiting"
+        : `${found} ${found === 1 ? "thing" : "things"} you found out`;
   return (
     <Pressable
       onPress={onPress}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       accessibilityRole="button"
-      accessibilityLabel={`Curiosity of the day: ${text}`}
-      accessibilityHint="Starts exploring"
+      accessibilityLabel="My discoveries"
+      accessibilityHint={sub}
       style={({ pressed }) => [
-        styles.curiosity,
-        { backgroundColor: ask.pale },
-        {
-          boxShadow: pressed ? undefined : shadow.press(ask.text, 4),
-          transform: [{ translateY: pressed ? 4 : 0 }],
-        },
+        styles.journal,
+        pressed && styles.pressed,
         focused && focusRing,
       ]}
     >
-      <View style={styles.curiosityHead}>
-        <IconSearch size={18} color={ask.text} />
-        <Text variant="label" color={ask.text}>
-          Curiosity of the day
+      <View
+        style={styles.stack}
+        importantForAccessibility="no-hide-descendants"
+        accessibilityElementsHidden
+      >
+        {recent.length === 0 ? (
+          <View style={[styles.thumb, { backgroundColor: nudgeBubble }]}>
+            <IconBookOpen size={20} color={palette.navy} />
+          </View>
+        ) : (
+          recent.map((r, i) => (
+            <View
+              key={r.id}
+              style={[
+                styles.thumb,
+                { backgroundColor: discoveryColour(i) },
+                i > 0 && styles.thumbOverlap,
+              ]}
+            >
+              {r.photo_path ? (
+                <Image
+                  source={{ uri: savedPhotoUri(r.photo_path) }}
+                  style={styles.thumbPhoto}
+                />
+              ) : (
+                <IconPencil size={18} color={palette.navy} />
+              )}
+            </View>
+          ))
+        )}
+      </View>
+      <View style={styles.flex}>
+        <Text variant="title">My discoveries</Text>
+        <Text variant="body" color={palette.navyMuted}>
+          {sub}
         </Text>
       </View>
-      <Text variant="title">{text}</Text>
+      <IconChevronRight size={24} color={palette.navy} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  // The blue stage across the top of Home.
-  stage: {
-    backgroundColor: palette.blue,
-    paddingTop: space[6],
-    paddingBottom: space[6],
-    paddingHorizontal: space[6],
-    borderBottomLeftRadius: radius.xxl + 8,
-    borderBottomRightRadius: radius.xxl + 8,
-    marginBottom: space[5],
-    gap: space[4],
-  },
+  flex: { flex: 1, minWidth: 0 },
+  pressed: { opacity: 0.75 },
+
   topRow: { flexDirection: "row", alignItems: "center", gap: space[3] },
-  avatar: {
-    width: 60,
-    height: 60,
+  badge: {
+    width: 48,
+    height: 48,
     borderRadius: radius.pill,
-    backgroundColor: step("ask").bg,
-    borderWidth: 3,
-    borderColor: palette.white,
     alignItems: "center",
     justifyContent: "center",
   },
-  hello: { flex: 1 },
   grownUps: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    height: 36,
-    paddingHorizontal: space[3],
+    gap: space[2],
+    height: 44,
+    paddingHorizontal: space[4],
     borderRadius: radius.pill,
+    borderWidth: 2,
+    borderColor: palette.navy,
     backgroundColor: palette.white,
   },
-  robot: { height: 168, alignItems: "center", justifyContent: "center" },
-  // A soft, slightly lopsided shape behind the robot.
-  blob: {
-    position: "absolute",
-    width: 180,
-    height: 156,
-    backgroundColor: "rgba(255,255,255,0.5)", // robot stays 7:1 on it
-    borderTopLeftRadius: 96,
-    borderTopRightRadius: 72,
-    borderBottomLeftRadius: 80,
-    borderBottomRightRadius: 100,
-    transform: [{ rotate: "-8deg" }],
+
+  message: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 10,
+    marginTop: space[10],
   },
-  greeting: { gap: space[2], alignItems: "center" },
+  avatar: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: nudgeTile,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  bubble: {
+    flex: 1,
+    backgroundColor: nudgeBubble,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderBottomRightRadius: 22,
+    borderBottomLeftRadius: 6,
+    paddingHorizontal: space[4],
+    paddingVertical: 14,
+    gap: space[1],
+  },
   readAloud: { marginTop: space[2] },
 
-  explore: {
-    backgroundColor: palette.navy,
-    borderRadius: radius.xl,
-    padding: space[5],
-    gap: space[2],
-    marginBottom: space[4],
-    minHeight: 168,
-  },
-  exploreTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: space[2] },
-  exploreTile: { width: 64, height: 64, borderRadius: radius.lg, alignItems: "center", justifyContent: "center" },
-
-  card: {
+  replies: { gap: 10, paddingLeft: 40, marginTop: space[3] },
+  reply: {
     flexDirection: "row",
     alignItems: "center",
-    gap: space[4],
-    minHeight: 100,
-    padding: space[5],
-    borderRadius: radius.xl,
+    gap: space[3],
+    minHeight: 64,
+    paddingHorizontal: 18,
+    borderRadius: 20,
+    borderWidth: 2,
+    borderColor: palette.navy,
     backgroundColor: palette.white,
-    borderWidth: 1.5,
-    borderColor: palette.skyPress,
-    marginBottom: space[4],
   },
-  cardIcon: { width: 56, height: 56, borderRadius: radius.lg, alignItems: "center", justifyContent: "center" },
-  cardText: { flex: 1, gap: space[1] },
-  sticker: { width: 60, height: 60, transform: [{ rotate: "-4deg" }] },
-  stickerInner: {
-    flex: 1,
-    borderRadius: 8,
-    borderWidth: 4,
-    borderColor: palette.white,
-    backgroundColor: palette.white,
-    boxShadow: shadow.sticker,
+  replyPrimary: { backgroundColor: palette.navy },
+
+  journal: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    marginTop: space[10],
+    paddingTop: space[4],
+    borderTopWidth: 1,
+    borderTopColor: palette.edge + "33", // edge at 20%: a quiet divider
+  },
+  stack: { flexDirection: "row" },
+  thumb: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: palette.cream,
+    alignItems: "center",
+    justifyContent: "center",
     overflow: "hidden",
   },
-  stickerPhoto: { width: "100%", height: "100%", borderRadius: 4 },
-  stickerTape: {
-    position: "absolute",
-    top: -7,
-    alignSelf: "center",
-    width: 34,
-    height: 12,
-    backgroundColor: "rgba(244, 166, 198, 0.8)",
-    transform: [{ rotate: "6deg" }],
-  },
-
-  curiosity: {
-    borderRadius: radius.xl,
-    padding: space[5],
-    gap: space[2],
-    borderWidth: 1.5,
-    borderColor: hairline,
-  },
-  curiosityHead: { flexDirection: "row", alignItems: "center", gap: space[2] },
+  thumbOverlap: { marginLeft: -14 },
+  thumbPhoto: { width: "100%", height: "100%" },
 });

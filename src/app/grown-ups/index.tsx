@@ -1,42 +1,41 @@
-import { bleed, Screen } from "@/components/screen";
+import { Screen } from "@/components/screen";
 import { listDashboardEntries, type DashboardRow } from "@/db/journal";
+import type { Profile } from "@/db/profiles";
 import { usageSecondsSince } from "@/db/usage";
 import {
-  IconBug,
-  IconCheck,
   IconChevronRight,
   IconHandStop,
-  IconLightbulb,
   IconLock,
   IconPencil,
-  IconSearch,
   IconSettings,
-  IconSprout,
-  IconStar,
-  IconSun,
   Text,
+  discoveryColour,
   focusRing,
   fontFamily,
-  hairline,
   hitSlopFor,
   nudgeBubble,
   palette,
   radius,
-  shadow,
   space,
+  status,
   step,
-  stepChip,
-  steps,
   type StepId,
 } from "@/design-system";
-import type { Profile } from "@/db/profiles";
-import { useProfiles } from "@/lib/profiles";
 import { goHome } from "@/lib/go-home";
-import { findInterest, starterSuggestions, type Suggestion } from "@/lib/interests";
-import { formatEntryDateTime } from "@/lib/journal-entry";
+import {
+  findInterest,
+  ideasForToday,
+  starterSuggestions,
+  type Suggestion,
+} from "@/lib/interests";
 import type { NudgeSafety } from "@/lib/nudge-api";
+import { useProfiles } from "@/lib/profiles";
 import { savedPhotoUri } from "@/lib/saved-photo";
-import { currentSessionSeconds, formatDuration, startOfToday } from "@/lib/usage";
+import {
+  currentSessionSeconds,
+  formatDuration,
+  startOfToday,
+} from "@/lib/usage";
 import { router, useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { useCallback, useState } from "react";
@@ -44,16 +43,38 @@ import { Image, Pressable, StyleSheet, View } from "react-native";
 
 // How many recent explorations to read when working out what they're into.
 const INTEREST_WINDOW = 8;
-// How many ideas to show in the interest card.
+// How many ideas to show when the ideas row is open.
 const IDEAS_SHOWN = 2;
 
-const softEdge = "rgba(17, 24, 39, 0.08)";
+const divider = "rgba(17, 24, 39, 0.10)";
+const dotOff = "#E5E3DC";
+const segmentBg = "#ECEAE3";
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 /** SQLite saves UTC as "YYYY-MM-DD HH:MM:SS". */
 function entryDate(createdAt: string): Date {
   return new Date(createdAt.replace(" ", "T") + "Z");
+}
+
+/** "Today", "Yesterday", "Thu" this week, or "Nov 24" before that. */
+function dayLabel(createdAt: string, now = new Date()): string {
+  const date = entryDate(createdAt);
+  if (Number.isNaN(date.getTime())) return "";
+  const midnight = (d: Date) =>
+    new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const daysAgo = Math.round((midnight(now) - midnight(date)) / 86_400_000);
+  if (daysAgo === 0) return "Today";
+  if (daysAgo === 1) return "Yesterday";
+  if (daysAgo < 7)
+    return date.toLocaleDateString(undefined, { weekday: "short" });
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+/** Started within the last 7 days (today included), matching the dots. */
+function isThisWeek(createdAt: string, now = new Date()): boolean {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+  return entryDate(createdAt) >= start;
 }
 
 /** The furthest step this exploration reached, from which answers were saved. */
@@ -65,38 +86,60 @@ function furthestStep(e: DashboardRow): StepId {
   return "observe";
 }
 
-/** "Mushrooms grew back" reads as "I learned mushrooms grew back". Leaves "I …" alone. */
+/** "Finished", or where they stopped, in plain words ("Guess!" loses its "!"). */
+function progressLabel(e: DashboardRow): string {
+  const reached = furthestStep(e);
+  return reached === "reflect"
+    ? "Finished"
+    : `Stopped at ${step(reached).label.replace("!", "")}`;
+}
+
+function titleOf(e: DashboardRow): string {
+  return e.child_question_text ?? e.noticed_text ?? "An exploration";
+}
+
+/** "Mushrooms grew back" reads as "found out: mushrooms grew back". Leaves "I …" alone. */
 function lowerFirst(text: string): string {
-  return /^I\b/.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1);
+  return /^I\b/.test(text)
+    ? text
+    : text.charAt(0).toLowerCase() + text.slice(1);
 }
 
-function interestIcon(topic: string) {
-  if (topic.startsWith("bugs")) return IconBug;
-  if (topic.startsWith("plants")) return IconSprout;
-  if (topic.startsWith("weather")) return IconSun;
-  if (topic.startsWith("space")) return IconStar;
-  if (topic.startsWith("light")) return IconLightbulb;
-  return IconSearch;
+/**
+ * One question a grown-up can ask about the exploration, picked from how far
+ * it got. A fixed template, not written by Claude, so it never says anything
+ * about the science that could be wrong.
+ */
+function talkPrompt(e: DashboardRow): string {
+  switch (furthestStep(e)) {
+    case "reflect":
+      return "What surprised you when you tried it?";
+    case "investigate":
+      return "What did you see when you tried it?";
+    case "hypothesize":
+      return "What do you think will happen? How could we find out together?";
+    case "ask":
+      return "What made you wonder about that?";
+    default:
+      return "What did you notice about it?";
+  }
 }
 
-type Day = { label: string; isToday: boolean; count: number; best: StepId | null };
+type Day = { label: string; isToday: boolean; count: number };
 
-/** The last 7 days, oldest first. Each day takes the colour of the furthest step reached that day. */
+/** The last 7 days, oldest first. */
 function lastSevenDays(entries: DashboardRow[], now = new Date()): Day[] {
   const days: Day[] = [];
   for (let i = 6; i >= 0; i--) {
     const d = new Date(now);
     d.setDate(now.getDate() - i);
     const key = d.toDateString();
-    const that = entries.filter((e) => entryDate(e.created_at).toDateString() === key);
-    const best = that
-      .map(furthestStep)
-      .reduce<StepId | null>((a, b) => (a && step(a).num >= step(b).num ? a : b), null);
     days.push({
       label: d.toLocaleDateString(undefined, { weekday: "narrow" }),
       isToday: i === 0,
-      count: that.length,
-      best,
+      count: entries.filter(
+        (e) => entryDate(e.created_at).toDateString() === key,
+      ).length,
     });
   }
   return days;
@@ -116,7 +159,7 @@ const SAFETY_NOTE: Record<NudgeSafety, string | null> = {
 export default function Dashboard() {
   const { profiles, active } = useProfiles();
   // Which child's week the grown-up is looking at. Starts on whoever is
-  // exploring; the chips switch it without changing who's exploring.
+  // exploring; the switcher changes it without changing who's exploring.
   const [viewId, setViewId] = useState<number | null>(active?.id ?? null);
   const viewing = profiles.find((p) => p.id === viewId) ?? active;
   const viewingId = viewing?.id ?? null;
@@ -134,7 +177,8 @@ export default function Dashboard() {
       // Today only: from midnight, plus the visit that's running now (which
       // belongs to the child exploring, so only counts for them).
       const today = startOfToday();
-      const running = viewingId === active?.id ? currentSessionSeconds(new Date(), today) : 0;
+      const running =
+        viewingId === active?.id ? currentSessionSeconds(new Date(), today) : 0;
       usageSecondsSince(db, viewingId, today)
         .then((saved) => setUsageSeconds(saved + running))
         .catch((error) => console.warn("Couldn't load app time:", error));
@@ -144,48 +188,75 @@ export default function Dashboard() {
   const interest = findInterest(
     entries
       .slice(0, INTEREST_WINDOW)
-      .flatMap((e) => [e.noticed_text, e.child_question_text, e.hypothesis_text, e.finding_text]),
+      .flatMap((e) => [
+        e.noticed_text,
+        e.child_question_text,
+        e.hypothesis_text,
+        e.finding_text,
+      ]),
   );
-  const days = lastSevenDays(entries);
-  const thisWeek = days.reduce((n, d) => n + d.count, 0);
+  const thisWeek = entries.filter((e) => isThisWeek(e.created_at));
+  const safetyThisWeek = thisWeek.filter((e) => SAFETY_NOTE[e.safety_level]);
   const [latest, ...earlier] = entries;
 
   return (
-    <Screen topColor={palette.blue}>
-      <View style={[bleed, styles.stage]}>
-        <Header name={name} />
-        {profiles.length > 1 && (
-          <ChildChips profiles={profiles} selectedId={viewingId} onSelect={setViewId} />
-        )}
-        <WeekCard days={days} count={thisWeek} usage={formatDuration(usageSeconds)} />
-      </View>
+    <Screen>
+      <Header name={name} />
+      {profiles.length > 1 && (
+        <ChildSwitcher
+          profiles={profiles}
+          selectedId={viewingId}
+          onSelect={setViewId}
+        />
+      )}
+
+      <Summary
+        name={name}
+        explored={thisWeek.length}
+        finished={thisWeek.filter((e) => e.finding_text).length}
+        days={lastSevenDays(entries)}
+        usage={formatDuration(usageSeconds)}
+      />
+
+      {safetyThisWeek.length > 0 && <SafetyLine entries={safetyThisWeek} />}
 
       {latest ? (
         <>
-          <SectionLabel>Latest discovery</SectionLabel>
-          <LatestCard entry={latest} />
+          <SectionLabel>Latest</SectionLabel>
+          <LatestCard entry={latest} name={name} />
         </>
       ) : (
-        <View style={styles.emptyCard}>
+        <View style={styles.empty}>
           <Text variant="title">Nothing saved yet</Text>
           <Text variant="body" color={palette.navyMuted}>
-            When {name} finishes an exploration, the photo, the guess and what they found out show up here.
+            When {name} finishes an exploration, the photo, the question and
+            what they found out show up here.
           </Text>
         </View>
       )}
 
-      <InterestCard
+      {earlier.length > 0 && (
+        <View>
+          <SectionLabel>Earlier</SectionLabel>
+          {earlier.map((entry, i) => (
+            <EntryRow
+              key={entry.id}
+              entry={entry}
+              colour={discoveryColour(i + 1)}
+              last={i === earlier.length - 1}
+            />
+          ))}
+        </View>
+      )}
+
+      <IdeasRow
         name={name}
         topic={interest?.topic ?? null}
-        suggestions={(interest?.suggestions ?? starterSuggestions).slice(0, IDEAS_SHOWN)}
+        suggestions={ideasForToday(
+          interest?.suggestions ?? starterSuggestions,
+          IDEAS_SHOWN,
+        )}
       />
-
-      {earlier.length > 0 && <SectionLabel>Earlier</SectionLabel>}
-      <View style={styles.rows}>
-        {earlier.map((entry) => (
-          <EntryRow key={entry.id} entry={entry} />
-        ))}
-      </View>
     </Screen>
   );
 }
@@ -195,77 +266,41 @@ export default function Dashboard() {
 function Header({ name }: { name: string }) {
   return (
     <View style={styles.header}>
-      <View style={styles.avatar} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        <Text variant="title">{name.charAt(0).toUpperCase()}</Text>
-      </View>
-      <View style={styles.headerText}>
-        <Text variant="label" color={palette.white}>
+      <View style={styles.flex}>
+        <Text variant="label" color={palette.navyMuted}>
           Grown-ups
         </Text>
-        <Text variant="heading" color={palette.white} numberOfLines={1} accessibilityRole="header">
+        <Text variant="heading" numberOfLines={1} accessibilityRole="header">
           {name}'s week
         </Text>
       </View>
-      <RoundButton
+      <IconButton
         label="Settings"
         onPress={() => router.push("/grown-ups/settings")}
-        icon={<IconSettings size={20} color={palette.navy} />}
+        icon={<IconSettings size={22} color={palette.navy} />}
       />
       {/* Leaving Grown-ups relocks it (see _layout), so Lock just goes home. */}
-      <RoundButton
+      <IconButton
         label="Lock and go back"
         onPress={goHome}
-        icon={<IconLock size={20} color={palette.navy} />}
+        dark
+        icon={<IconLock size={18} color={palette.white} />}
       />
     </View>
   );
 }
 
-/** One pill per child: whose week the dashboard shows. */
-function ChildChips({
-  profiles,
-  selectedId,
-  onSelect,
+function IconButton({
+  label,
+  onPress,
+  icon,
+  dark = false,
 }: {
-  profiles: Profile[];
-  selectedId: number | null;
-  onSelect: (id: number) => void;
+  label: string;
+  onPress: () => void;
+  icon: React.ReactNode;
+  dark?: boolean;
 }) {
-  return (
-    <View style={styles.chips} accessibilityRole="tablist" accessibilityLabel="Choose a child">
-      {profiles.map((p) => (
-        <ChildChip key={p.id} name={p.name} selected={p.id === selectedId} onPress={() => onSelect(p.id)} />
-      ))}
-    </View>
-  );
-}
-
-function ChildChip({ name, selected, onPress }: { name: string; selected: boolean; onPress: () => void }) {
-  const [focused, setFocused] = useState(false);
-  return (
-    <Pressable
-      onPress={onPress}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
-      hitSlop={hitSlopFor(44)}
-      accessibilityRole="tab"
-      accessibilityLabel={`${name}'s week`}
-      accessibilityState={{ selected }}
-      style={({ pressed }) => [
-        styles.chip,
-        selected && styles.chipSelected,
-        pressed && { opacity: 0.8 },
-        focused && focusRing,
-      ]}
-    >
-      <Text variant="label" color={selected ? palette.white : palette.navy} numberOfLines={1}>
-        {name}
-      </Text>
-    </Pressable>
-  );
-}
-
-function RoundButton({ label, onPress, icon }: { label: string; onPress: () => void; icon: React.ReactNode }) {
   const [focused, setFocused] = useState(false);
   return (
     <Pressable
@@ -275,120 +310,241 @@ function RoundButton({ label, onPress, icon }: { label: string; onPress: () => v
       hitSlop={hitSlopFor(44)}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({ pressed }) => [styles.round, pressed && { opacity: 0.7 }, focused && focusRing]}
+      style={({ pressed }) => [
+        styles.iconButton,
+        dark && { backgroundColor: palette.navy },
+        pressed && styles.pressed,
+        focused && focusRing,
+      ]}
     >
       {icon}
     </Pressable>
   );
 }
 
-function SectionLabel({ children }: { children: string }) {
+/** A segmented control: whose week the dashboard shows. */
+function ChildSwitcher({
+  profiles,
+  selectedId,
+  onSelect,
+}: {
+  profiles: Profile[];
+  selectedId: number | null;
+  onSelect: (id: number) => void;
+}) {
   return (
-    <Text variant="label" color={palette.navyMuted} style={styles.sectionLabel} accessibilityRole="header">
-      {children}
-    </Text>
-  );
-}
-
-function WeekCard({ days, count, usage }: { days: Day[]; count: number; usage: string }) {
-  const active = days.filter((d) => d.count > 0).length;
-  return (
-    <View style={styles.card}>
-      <View style={styles.weekTop}>
-        <View accessible accessibilityLabel={`${count} ${count === 1 ? "exploration" : "explorations"} in the last 7 days, on ${active} ${active === 1 ? "day" : "days"}`}>
-          <Text variant="display">{count}</Text>
-          <Text variant="label" color={palette.navyMuted}>
-            {count === 1 ? "exploration" : "explorations"} this week
-          </Text>
-        </View>
-        <View style={styles.weekRight} accessible accessibilityLabel={`${usage} in Nudge today`}>
-          <Text variant="title" align="right">{usage}</Text>
-          <Text variant="label" color={palette.navyMuted} align="right">
-            in Nudge today
-          </Text>
-        </View>
-      </View>
-      <View style={styles.days} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        {days.map((d, i) => {
-          // Chip colours keep the count readable (Investigate's orange is too bright for small text).
-          const chip = d.best ? stepChip(step(d.best)) : null;
-          return (
-          <View key={i} style={styles.day}>
-            <View
-              style={[
-                styles.dayBox,
-                chip ? { backgroundColor: chip.bg, borderWidth: chip.border ? 2 : 0, borderColor: chip.border } : styles.dayEmpty,
-                d.isToday && styles.dayToday,
-              ]}
-            >
-              {/* The mark, not the fill, carries the meaning: pale fills are under 3:1 on white. */}
-              {chip && (d.count > 1
-                ? <Text variant="label" color={chip.fg}>{d.count}</Text>
-                : <IconCheck size={16} color={chip.fg} strokeWidth={3} />)}
-            </View>
-            <Text variant="caption" color={d.isToday ? palette.navy : palette.navyMuted} style={d.isToday && { fontFamily: fontFamily[800] }}>
-              {d.label}
-            </Text>
-          </View>
-          );
-        })}
-      </View>
-    </View>
-  );
-}
-
-function StepDots({ reached }: { reached: StepId }) {
-  const upTo = step(reached).num;
-  return (
-    <View style={styles.dots}>
-      {steps.map((s) => (
-        <View
-          key={s.id}
-          style={[styles.dot, s.num <= upTo ? [styles.dotDone, { backgroundColor: s.bg }] : styles.dotTodo]}
+    <View
+      style={styles.segments}
+      accessibilityRole="tablist"
+      accessibilityLabel="Choose a child"
+    >
+      {profiles.map((p) => (
+        <Segment
+          key={p.id}
+          name={p.name}
+          selected={p.id === selectedId}
+          onPress={() => onSelect(p.id)}
         />
       ))}
     </View>
   );
 }
 
-function Photo({ path, size }: { path: string; size: number }) {
+function Segment({
+  name,
+  selected,
+  onPress,
+}: {
+  name: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const [focused, setFocused] = useState(false);
   return (
-    <View style={[styles.photo, { width: size, height: size }]}>
-      <Image source={{ uri: savedPhotoUri(path) }} style={styles.photoImg} />
+    <Pressable
+      onPress={onPress}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      accessibilityRole="tab"
+      accessibilityLabel={`${name}'s week`}
+      accessibilityState={{ selected }}
+      style={[
+        styles.segment,
+        selected && styles.segmentSelected,
+        focused && focusRing,
+      ]}
+    >
+      <Text
+        variant="label"
+        color={selected ? palette.navy : palette.navyMuted}
+        numberOfLines={1}
+      >
+        {name}
+      </Text>
+    </Pressable>
+  );
+}
+
+function SectionLabel({ children }: { children: string }) {
+  return (
+    <Text
+      variant="label"
+      color={palette.navyMuted}
+      style={styles.sectionLabel}
+      accessibilityRole="header"
+    >
+      {children}
+    </Text>
+  );
+}
+
+/** One sentence, a row of dots, and today's time as a quiet line. */
+function Summary({
+  name,
+  explored,
+  finished,
+  days,
+  usage,
+}: {
+  name: string;
+  explored: number;
+  finished: number;
+  days: Day[];
+  usage: string;
+}) {
+  const activeDays = days.filter((d) => d.count > 0).length;
+  const sentence =
+    explored === 0
+      ? `${name} hasn't explored anything this week yet.`
+      : `${name} explored ${explored} ${explored === 1 ? "thing" : "things"} this week and finished ${finished}.`;
+  return (
+    <View style={styles.summary}>
+      <Text variant="title">{sentence}</Text>
+      <View style={styles.summaryFoot}>
+        <View
+          style={styles.days}
+          accessible
+          accessibilityLabel={`Explored on ${activeDays} of the last 7 days`}
+        >
+          {days.map((d, i) => (
+            <View
+              key={i}
+              style={styles.day}
+              importantForAccessibility="no-hide-descendants"
+            >
+              <View
+                style={[
+                  styles.dot,
+                  { backgroundColor: d.count > 0 ? palette.navy : dotOff },
+                ]}
+              />
+              <Text
+                variant="caption"
+                color={d.isToday ? palette.navy : palette.navyMuted}
+                style={d.isToday && { fontFamily: fontFamily[800] }}
+              >
+                {d.label}
+              </Text>
+            </View>
+          ))}
+        </View>
+        <Text
+          variant="caption"
+          color={palette.navyMuted}
+          accessibilityLabel={`${usage} in Nudge today`}
+        >
+          {usage} today
+        </Text>
+      </View>
     </View>
   );
 }
 
-function LatestCard({ entry }: { entry: DashboardRow }) {
+/** This week's safety notes, gathered into one line. Opens the newest. */
+function SafetyLine({ entries }: { entries: DashboardRow[] }) {
   const [focused, setFocused] = useState(false);
-  const title = entry.child_question_text ?? entry.noticed_text ?? "An exploration";
-  const reached = furthestStep(entry);
-  const safety = SAFETY_NOTE[entry.safety_level];
-  const reflect = step("reflect");
+  const [newest] = entries;
+  const note = SAFETY_NOTE[newest.safety_level];
+  const more = entries.length - 1;
+  const text = `${note} (${dayLabel(newest.created_at)}: ${titleOf(newest)})${more > 0 ? `, and ${more} more this week` : ""}.`;
+  return (
+    <Pressable
+      onPress={() => router.push(`/grown-ups/${newest.id}`)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      accessibilityRole="button"
+      accessibilityLabel={`Safety note: ${text}`}
+      accessibilityHint="Opens the chat"
+      style={({ pressed }) => [
+        styles.safety,
+        pressed && styles.pressed,
+        focused && focusRing,
+      ]}
+    >
+      <IconHandStop size={22} color={palette.navy} />
+      <Text variant="body" style={styles.flex}>
+        <Text variant="body" style={{ fontFamily: fontFamily[800] }}>
+          Safety note:{" "}
+        </Text>
+        {text}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** A photo, or a bright tile with a pencil for typed explorations. */
+function Thumb({
+  entry,
+  size,
+  colour,
+}: {
+  entry: DashboardRow;
+  size: number;
+  colour: string;
+}) {
+  return (
+    <View
+      style={[
+        styles.thumb,
+        { width: size, height: size, backgroundColor: colour },
+      ]}
+    >
+      {entry.photo_path ? (
+        <Image
+          source={{ uri: savedPhotoUri(entry.photo_path) }}
+          style={styles.thumbPhoto}
+        />
+      ) : (
+        <IconPencil size={Math.round(size / 3)} color={palette.navy} />
+      )}
+    </View>
+  );
+}
+
+/** The one card on the page. */
+function LatestCard({ entry, name }: { entry: DashboardRow; name: string }) {
+  const [focused, setFocused] = useState(false);
+  const title = titleOf(entry);
+  const meta = `${dayLabel(entry.created_at)} · ${progressLabel(entry)}`;
   return (
     <Pressable
       onPress={() => router.push(`/grown-ups/${entry.id}`)}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       accessibilityRole="button"
-      accessibilityLabel={`Latest: ${title}. ${formatEntryDateTime(entry.created_at)}`}
+      accessibilityLabel={`Latest: ${title}. ${meta}`}
       accessibilityHint="Opens the whole chat"
-      style={({ pressed }) => [styles.card, styles.tappable, pressed && styles.pressed, focused && focusRing]}
+      style={({ pressed }) => [
+        styles.card,
+        pressed && styles.pressed,
+        focused && focusRing,
+      ]}
     >
       <View style={styles.latestTop}>
-        {entry.photo_path ? (
-          <View style={styles.sticker}>
-            <Photo path={entry.photo_path} size={84} />
-            <View style={styles.tape} />
-          </View>
-        ) : (
-          <View style={[styles.tile, { width: 64, height: 64, backgroundColor: step("observe").pale }]}>
-            <IconPencil size={26} color={palette.navy} />
-          </View>
-        )}
+        <Thumb entry={entry} size={72} colour={discoveryColour(0)} />
         <View style={styles.flex}>
           <Text variant="caption" color={palette.navyMuted}>
-            {formatEntryDateTime(entry.created_at)}
+            {meta}
           </Text>
           <Text variant="title" numberOfLines={3}>
             {title}
@@ -397,256 +553,232 @@ function LatestCard({ entry }: { entry: DashboardRow }) {
       </View>
 
       {entry.finding_text && (
-        <View style={[styles.learned, { backgroundColor: reflect.pale }]}>
-          <Text variant="body">
-            <Text variant="body" color={reflect.text} style={{ fontFamily: fontFamily[800] }}>
-              I learned{" "}
-            </Text>
-            {lowerFirst(entry.finding_text)}
+        <Text variant="body">
+          <Text variant="body" style={{ fontFamily: fontFamily[800] }}>
+            Found out:{" "}
           </Text>
-        </View>
+          {lowerFirst(entry.finding_text)}
+        </Text>
       )}
 
-      {safety && <SafetyPill text={safety} />}
-
-      <View style={styles.latestFoot}>
-        <StepDots reached={reached} />
-        <Text variant="label" color={palette.navyMuted} style={styles.flex}>
-          {reached === "reflect" ? "All 5 steps" : `Reached ${step(reached).label}`}
+      <View style={styles.ask}>
+        <Text variant="label" color={step("reflect").text}>
+          Ask {name}
         </Text>
-        <Text variant="label" style={styles.link}>
-          Read the chat
+        <Text variant="body" style={{ fontFamily: fontFamily[700] }}>
+          "{talkPrompt(entry)}"
         </Text>
       </View>
     </Pressable>
   );
 }
 
-function SafetyPill({ text }: { text: string }) {
-  return (
-    <View style={styles.safety}>
-      <IconHandStop size={14} color={palette.navy} />
-      <Text variant="label">{text}</Text>
-    </View>
-  );
-}
-
-function InterestCard({ name, topic, suggestions }: { name: string; topic: string | null; suggestions: Suggestion[] }) {
-  const ask = step("ask");
-  const Icon = interestIcon(topic ?? "");
-  return (
-    <View style={[styles.interest, { backgroundColor: nudgeBubble }]}>
-      <View style={styles.interestTop}>
-        <View style={[styles.tile, { backgroundColor: ask.bg }]}>
-          <Icon size={28} color={palette.navy} />
-        </View>
-        <View style={styles.flex}>
-          <Text variant="label" color={ask.text}>
-            {topic ? `Lately ${name}'s into` : "Ideas to try together"}
-          </Text>
-          <Text variant="title">
-            {topic ? topic.charAt(0).toUpperCase() + topic.slice(1) : "Get the curiosity rolling"}
-          </Text>
-        </View>
-      </View>
-      {suggestions.map((s) => (
-        <View key={s.title} style={styles.idea}>
-          <Text variant="label">{s.title}</Text>
-          <Text variant="body" color={palette.navyMuted}>
-            {s.idea}
-          </Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function EntryRow({ entry }: { entry: DashboardRow }) {
+/** A plain row: no card, no chevron. */
+function EntryRow({
+  entry,
+  colour,
+  last,
+}: {
+  entry: DashboardRow;
+  colour: string;
+  last: boolean;
+}) {
   const [focused, setFocused] = useState(false);
-  const title = entry.child_question_text ?? entry.noticed_text ?? "An exploration";
-  const reached = step(furthestStep(entry));
+  const title = titleOf(entry);
   const safety = SAFETY_NOTE[entry.safety_level];
-  const kind = entry.input_type === "photo" ? "Photo" : "Typed";
+  const meta = `${dayLabel(entry.created_at)} · ${progressLabel(entry)}${safety ? " · Safety note" : ""}`;
   return (
     <Pressable
       onPress={() => router.push(`/grown-ups/${entry.id}`)}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       accessibilityRole="button"
-      accessibilityLabel={`${title}. ${formatEntryDateTime(entry.created_at)}. Reached ${reached.label}${safety ? `. ${safety}` : ""}`}
+      accessibilityLabel={`${title}. ${meta}${safety ? `. ${safety}` : ""}`}
       accessibilityHint="Opens the whole chat"
-      style={({ pressed }) => [styles.row, styles.tappable, pressed && styles.pressed, focused && focusRing]}
+      style={({ pressed }) => [
+        styles.row,
+        !last && styles.rowDivider,
+        pressed && styles.pressed,
+        focused && focusRing,
+      ]}
     >
-      {entry.photo_path ? (
-        <View style={{ transform: [{ rotate: "-2deg" }] }}>
-          <Photo path={entry.photo_path} size={56} />
-        </View>
-      ) : (
-        <View style={[styles.tile, { backgroundColor: step("observe").pale }]}>
-          <IconPencil size={22} color={palette.navy} />
-        </View>
-      )}
+      <Thumb entry={entry} size={44} colour={colour} />
       <View style={styles.flex}>
-        <Text variant="caption" color={palette.navyMuted}>
-          {formatEntryDateTime(entry.created_at)} · {kind}
-        </Text>
-        <Text variant="title" numberOfLines={2}>
+        <Text
+          variant="body"
+          style={{ fontFamily: fontFamily[700] }}
+          numberOfLines={2}
+        >
           {title}
         </Text>
         <Text variant="caption" color={palette.navyMuted}>
-          {reached.id === "reflect" ? "Finished all 5 steps" : "Reached "}
-          {reached.id !== "reflect" && (
-            <Text variant="caption" color={reached.text} style={{ fontFamily: fontFamily[800] }}>
-              {reached.label}
-            </Text>
-          )}
+          {meta}
         </Text>
-        {safety && <SafetyPill text={safety} />}
       </View>
-      <IconChevronRight size={22} color={palette.navy} />
     </Pressable>
+  );
+}
+
+/** Ideas sit behind one row at the bottom; tap to open them. */
+function IdeasRow({
+  name,
+  topic,
+  suggestions,
+}: {
+  name: string;
+  topic: string | null;
+  suggestions: Suggestion[];
+}) {
+  const [open, setOpen] = useState(false);
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={styles.ideas}>
+      <Pressable
+        onPress={() => setOpen((o) => !o)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        accessibilityRole="button"
+        accessibilityLabel="Ideas to try together"
+        accessibilityState={{ expanded: open }}
+        style={({ pressed }) => [
+          styles.ideasHead,
+          pressed && styles.pressed,
+          focused && focusRing,
+        ]}
+      >
+        <View style={styles.flex}>
+          <Text variant="body" style={{ fontFamily: fontFamily[800] }}>
+            Ideas to try together
+          </Text>
+          <Text variant="caption" color={palette.navyMuted}>
+            {topic
+              ? `${name}'s into ${topic} lately`
+              : "A few ways to get started"}
+          </Text>
+        </View>
+        <View style={{ transform: [{ rotate: open ? "90deg" : "0deg" }] }}>
+          <IconChevronRight size={20} color={palette.navy} />
+        </View>
+      </Pressable>
+      {open &&
+        suggestions.map((s) => (
+          <View key={s.title} style={styles.idea}>
+            <Text variant="label">{s.title}</Text>
+            <Text variant="body" color={palette.navyMuted}>
+              {s.idea}
+            </Text>
+          </View>
+        ))}
+    </View>
   );
 }
 
 // ── Styles ─────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
-  flex: { flex: 1, minWidth: 0, gap: 2 },
+  flex: { flex: 1, minWidth: 0 },
+  pressed: { opacity: 0.75 },
 
-  // The blue stage across the top.
-  stage: {
-    backgroundColor: palette.blue,
-    paddingTop: space[5],
-    paddingBottom: space[5],
-    borderBottomLeftRadius: radius.xxl + 8,
-    borderBottomRightRadius: radius.xxl + 8,
-    marginBottom: space[1],
-  },
-  header: { flexDirection: "row", alignItems: "center", gap: space[3], marginBottom: space[4] },
-  avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: radius.pill,
-    backgroundColor: step("ask").bg,
-    borderWidth: 3,
-    borderColor: palette.white,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerText: { flex: 1, minWidth: 0 },
-  round: {
+  header: { flexDirection: "row", alignItems: "center", gap: space[2] },
+  iconButton: {
     width: 44,
     height: 44,
     borderRadius: radius.pill,
-    backgroundColor: palette.white,
-    borderWidth: 1.5,
-    borderColor: hairline,
     alignItems: "center",
     justifyContent: "center",
   },
 
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: space[2], marginBottom: space[4] },
-  chip: {
-    minHeight: 44,
-    justifyContent: "center",
-    paddingHorizontal: space[4],
-    borderRadius: radius.pill,
-    backgroundColor: palette.white,
-    borderWidth: 2,
-    borderColor: palette.white,
+  segments: {
+    flexDirection: "row",
+    gap: space[1],
+    padding: space[1],
+    borderRadius: 14,
+    backgroundColor: segmentBg,
+    marginTop: space[2],
   },
-  chipSelected: { backgroundColor: palette.navy, borderColor: palette.white },
-
-  sectionLabel: { marginTop: space[4], marginBottom: space[1] },
-
-  card: {
-    backgroundColor: palette.white,
-    borderRadius: radius.xl,
-    borderWidth: 1.5,
-    borderColor: softEdge,
-    padding: space[4],
-    gap: space[3],
-  },
-  // Raised edge = tappable (the press shadow rule).
-  tappable: { borderColor: palette.skyPress, boxShadow: shadow.press(palette.skyPress, 4) },
-  pressed: { boxShadow: undefined, transform: [{ translateY: 4 }] },
-
-  weekTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", gap: space[4] },
-  weekRight: { flexShrink: 1, alignItems: "flex-end" },
-  days: { flexDirection: "row", justifyContent: "space-between" },
-  day: { alignItems: "center", gap: 4 },
-  dayBox: {
-    width: 34,
-    height: 34,
+  segment: {
+    flex: 1,
+    minHeight: 40,
     borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
   },
-  dayEmpty: { borderWidth: 2, borderStyle: "dashed", borderColor: palette.edge },
-  dayToday: { borderWidth: 2.5, borderStyle: "solid", borderColor: palette.navy },
+  segmentSelected: { backgroundColor: palette.white },
 
-  latestTop: { flexDirection: "row", gap: space[4], alignItems: "flex-start" },
-  sticker: { transform: [{ rotate: "-4deg" }], marginTop: 6 },
-  tape: {
-    position: "absolute",
-    top: -8,
-    left: 24,
-    width: 38,
-    height: 13,
-    backgroundColor: "rgba(244, 166, 198,0.85)",
-    transform: [{ rotate: "6deg" }],
-  },
-  photo: {
-    borderRadius: 8,
-    borderWidth: 4,
-    borderColor: palette.white,
-    backgroundColor: palette.white,
-    boxShadow: shadow.sticker,
-    overflow: "hidden",
-  },
-  photoImg: { width: "100%", height: "100%", borderRadius: 4 },
-  learned: { borderRadius: radius.md, paddingHorizontal: space[3], paddingVertical: 10 },
-  latestFoot: { flexDirection: "row", alignItems: "center", gap: space[2] },
-  link: { textDecorationLine: "underline" },
-  dots: { flexDirection: "row", gap: 5 },
+  summary: { gap: 14, marginTop: space[4] },
+  summaryFoot: { flexDirection: "row", alignItems: "flex-end", gap: space[4] },
+  days: { flex: 1, flexDirection: "row", justifyContent: "space-between" },
+  day: { alignItems: "center", gap: 6 },
   dot: { width: 12, height: 12, borderRadius: 6 },
-  dotDone: { borderWidth: 1.5, borderColor: palette.navy },
-  dotTodo: { borderWidth: 1.5, borderColor: palette.edge },
 
-  emptyCard: {
+  // Pale yellow with the hand icon: safety, but quieter than a SafetyCard.
+  safety: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: space[4],
+    paddingHorizontal: 14,
+    paddingVertical: space[3],
+    borderRadius: radius.lg,
+    backgroundColor: palette.sunnyPale,
+    borderWidth: 1.5,
+    borderColor: status.safety.bg,
+  },
+
+  sectionLabel: { marginTop: space[6], marginBottom: space[1] },
+
+  card: {
     backgroundColor: palette.white,
     borderRadius: radius.xl,
-    borderWidth: 1.5,
-    borderColor: softEdge,
-    padding: space[5],
-    gap: space[1],
-    marginTop: space[4],
+    padding: space[4],
+    gap: 14,
+  },
+  latestTop: { flexDirection: "row", gap: 14, alignItems: "center" },
+  ask: {
+    backgroundColor: nudgeBubble,
+    borderRadius: radius.md,
+    paddingHorizontal: 14,
+    paddingVertical: space[3],
+    gap: 2,
   },
 
-  interest: { borderRadius: radius.xl, padding: space[4], gap: space[2], marginTop: space[4] },
-  interestTop: { flexDirection: "row", alignItems: "center", gap: space[3], marginBottom: space[1] },
-  tile: { width: 56, height: 56, borderRadius: 16, alignItems: "center", justifyContent: "center" },
-  idea: { backgroundColor: palette.white, borderRadius: radius.md, padding: space[3], gap: 2 },
+  thumb: {
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
+  thumbPhoto: { width: "100%", height: "100%" },
 
-  rows: { gap: space[3] },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: space[3],
+    paddingVertical: 14,
+  },
+  rowDivider: { borderBottomWidth: 1, borderBottomColor: divider },
+
+  empty: {
     backgroundColor: palette.white,
+    borderRadius: radius.xl,
+    padding: space[5],
+    gap: space[1],
+    marginTop: space[6],
+  },
+
+  ideas: {
+    marginTop: space[6],
     borderRadius: radius.lg,
     borderWidth: 1.5,
-    padding: space[3],
+    borderColor: divider,
+    overflow: "hidden",
   },
-  safety: {
+  ideasHead: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    alignSelf: "flex-start",
-    backgroundColor: palette.sunny,
-    borderRadius: radius.pill,
-    paddingHorizontal: space[3],
-    paddingVertical: space[1],
-    marginTop: space[1],
+    gap: 10,
+    paddingHorizontal: space[4],
+    paddingVertical: 14,
   },
+  idea: { paddingHorizontal: space[4], paddingBottom: space[3], gap: 2 },
 });
