@@ -2,6 +2,7 @@ import { Screen } from "@/components/screen";
 import { BackLink, Button, StepProgress, Text, radius } from "@/design-system";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { router } from "expo-router";
+import { firm } from "@/lib/haptics";
 import { useRef, useState } from "react";
 import { Image, Linking, StyleSheet, View } from "react-native";
 
@@ -11,6 +12,7 @@ export default function Camera() {
   const [photoUri, setPhotoUri] = useState<string | null>(null);
 
   async function takePhoto() {
+    firm(); // feels like a shutter click, right as they press
     const photo = await cameraRef.current?.takePictureAsync();
     if (photo) {
       setPhotoUri(photo.uri);

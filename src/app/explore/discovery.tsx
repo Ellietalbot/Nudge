@@ -3,6 +3,7 @@ import { saveExploration } from "@/db/journal";
 import {
   Button,
   ErrorState,
+  FoundItOut,
   IconCheck,
   Illustration,
   Text,
@@ -17,6 +18,7 @@ import { useExploration } from "@/lib/exploration-context";
 import { useProfiles } from "@/lib/profiles";
 import { gotItParams } from "@/lib/got-it";
 import { buildEntry } from "@/lib/journal-entry";
+import { success } from "@/lib/haptics";
 import { keepPhoto } from "@/lib/saved-photo";
 import { router } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
@@ -35,12 +37,40 @@ export default function Discovery() {
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const reduceMotion = useReduceMotion();
-  const pop = useRef(new Animated.Value(reduceMotion ? 1 : 0.6)).current;
+  const pop = useRef(new Animated.Value(0.6)).current;
+  // One value per step tick (0 = hidden, 1 = shown), then one for the stamp.
+  const ticks = useRef(steps.map(() => new Animated.Value(0))).current;
+  const stamp = useRef(new Animated.Value(0)).current;
 
+  // The celebration: the robot pops, the 5 ticks pop in one after another,
+  // then "Found it out!" stamps onto the card with a happy buzz.
   useEffect(() => {
-    if (reduceMotion) return;
-    Animated.spring(pop, { toValue: 1, friction: 4, tension: 80, useNativeDriver: true }).start();
-  }, [pop, reduceMotion]);
+    if (reduceMotion) {
+      // Jump straight to the end. (Before, returning early here left the robot
+      // stuck at 60% size, because `pop` had already started at 0.6.)
+      pop.setValue(1);
+      ticks.forEach((t) => t.setValue(1));
+      stamp.setValue(1);
+      success();
+      return;
+    }
+    const spring = (v: Animated.Value) =>
+      Animated.spring(v, { toValue: 1, friction: 5, tension: 90, useNativeDriver: true });
+    const stampIn = spring(stamp);
+    const intro = Animated.parallel([
+      spring(pop),
+      Animated.sequence([Animated.delay(250), Animated.stagger(140, ticks.map(spring))]),
+    ]);
+    intro.start(({ finished }) => {
+      if (!finished) return; // the screen was left (or Reduce Motion came on) part-way
+      success();
+      stampIn.start();
+    });
+    return () => {
+      intro.stop();
+      stampIn.stop();
+    };
+  }, [pop, ticks, stamp, reduceMotion]);
 
   // What to show: the same summary the journal will keep.
   const summary = buildEntry(messages, stepStarts, null, safety);
@@ -89,6 +119,21 @@ export default function Discovery() {
       </View>
 
       <View style={styles.card}>
+        {/* The stamp: starts big and see-through, lands normal size and tilted.
+            Decoration only: the header already says "You made a discovery!". */}
+        <Animated.View
+          style={[
+            styles.stamp,
+            {
+              opacity: stamp.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, 1, 1], extrapolate: "clamp" }),
+              transform: [{ scale: stamp.interpolate({ inputRange: [0, 1], outputRange: [2.4, 1] }) }, { rotate: "-8deg" }],
+            },
+          ]}
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+        >
+          <FoundItOut large />
+        </Animated.View>
         <Text variant="label" color={palette.navyMuted}>My new discovery</Text>
         <Text variant="heading">{question}</Text>
         {summary.finding && (
@@ -99,10 +144,13 @@ export default function Discovery() {
         )}
         <View style={styles.ticks} accessible accessibilityLabel="All 5 steps done">
           <View style={styles.tickRow} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-            {steps.map((s) => (
-              <View key={s.id} style={[styles.tick, { backgroundColor: s.bg }]}>
+            {steps.map((s, i) => (
+              <Animated.View
+                key={s.id}
+                style={[styles.tick, { backgroundColor: s.bg, opacity: ticks[i], transform: [{ scale: ticks[i] }] }]}
+              >
                 <IconCheck size={18} color={s.fg} strokeWidth={3} />
-              </View>
+              </Animated.View>
             ))}
           </View>
           <Text variant="label" color={palette.navyMuted} align="center" importantForAccessibility="no">
@@ -165,6 +213,7 @@ const styles = StyleSheet.create({
     padding: space[5],
     gap: space[3],
   },
+  stamp: { position: "absolute", top: -14, right: space[4], zIndex: 1 },
   found: { borderRadius: radius.md, padding: space[4], gap: space[1] },
   ticks: { gap: space[2], marginTop: space[1] },
   tickRow: { flexDirection: "row", justifyContent: "center", gap: space[3] },

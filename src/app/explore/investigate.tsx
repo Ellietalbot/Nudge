@@ -19,6 +19,7 @@ import { askNudge, NudgeError, NudgeErrorKind } from "@/lib/nudge-api";
 import { INVESTIGATE_PROMPT } from "@/lib/prompts";
 import { INVESTIGATE_SCHEMA } from "@/lib/schemas";
 import { router } from "expo-router";
+import { firm } from "@/lib/haptics";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 
@@ -98,6 +99,7 @@ export default function Investigate() {
       },
       { role: "user", content: "I did it!" },
     );
+    firm(); // on to step 5
     router.push({
       pathname: "/explore/reflect",
       params: gotItParams("Experiment done!"),
@@ -108,7 +110,17 @@ export default function Investigate() {
   let card = null;
 
   if (status === "loading") {
-    card = <ThinkingState title="Nudge is planning an experiment…" />;
+    card = (
+      <ThinkingState
+        title="Nudge is planning an experiment…"
+        illustration="robotWriting"
+        lines={[
+          "Picking things you can find at home…",
+          "Making it safe…",
+          "Writing the steps…",
+        ]}
+      />
+    );
   } else if (status === "error") {
     card = (
       <ErrorState

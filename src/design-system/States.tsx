@@ -10,11 +10,17 @@
  *   Skeleton      a soft shimmering placeholder while things load (still if Reduce Motion is on).
  *   SkeletonCard  a placeholder shaped like a journal card.
  */
-import React, { useEffect, useRef } from "react";
-import { Animated, StyleSheet, View, type DimensionValue } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import {
+  Animated,
+  Easing,
+  StyleSheet,
+  View,
+  type DimensionValue,
+} from "react-native";
 
 import { Button } from "./Button";
-import { Illustration } from "./Illustration";
+import { Illustration, type IllustrationName } from "./Illustration";
 import { Text } from "./Text";
 import { palette, radius, space, status } from "./tokens";
 import { useReduceMotion } from "./useReduceMotion";
@@ -113,13 +119,73 @@ export function ErrorState({
 // ── Thinking state ────────────────────────────────────────────────────────────
 
 export type ThinkingStateProps = {
-  /** e.g. "Nudge is taking a look…" */
+  /** e.g. "Nudge is taking a look…". Screen readers only ever hear this. */
   title?: string;
+  /** Extra lines that take turns under the title while Nudge works. */
+  lines?: string[];
+  /** Which robot picture to show. Defaults to the thinking robot. */
+  illustration?: IllustrationName;
 };
+
+/** How long each line stays before the next one (ms). */
+const LINE_MS = 2500;
 
 export function ThinkingState({
   title = "Nudge is thinking…",
+  lines = [],
+  illustration = "robotThinking",
 }: ThinkingStateProps) {
+  const reduceMotion = useReduceMotion();
+  // 0 → 1 → 0 over and over; the bob and the tilt are both worked out from it.
+  const wiggle = useRef(new Animated.Value(0)).current;
+  const [lineIndex, setLineIndex] = useState(-1); // -1 = just the title
+
+  // The bob: same pattern as Skeleton below.
+  useEffect(() => {
+    if (reduceMotion) {
+      wiggle.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(wiggle, {
+          toValue: 1,
+          duration: 700,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(wiggle, {
+          toValue: 0,
+          duration: 700,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [wiggle, reduceMotion]);
+
+  // The lines: move to the next one every LINE_MS, and stop the timer when
+  // this card goes away (otherwise it keeps ticking on a screen that's gone).
+  useEffect(() => {
+    if (lines.length === 0) return;
+    const id = setInterval(() => {
+      setLineIndex((i) => (i + 1) % lines.length);
+    }, LINE_MS);
+    return () => clearInterval(id);
+  }, [lines.length]);
+
+  const translateY = wiggle.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -8],
+  });
+  const rotate = wiggle.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["-3deg", "3deg"],
+  });
+  const subline = lineIndex >= 0 ? lines[lineIndex] : null;
+
   return (
     <View
       accessible
@@ -128,11 +194,26 @@ export function ThinkingState({
       accessibilityLiveRegion="polite"
       style={[styles.box, styles.thinking]}
     >
-      <View style={styles.illustration}>
-        <Illustration name="robotThinking" size={120} />
-      </View>
+      <Animated.View
+        style={[
+          styles.illustration,
+          { transform: [{ translateY }, { rotate }] },
+        ]}
+      >
+        <Illustration name={illustration} size={120} />
+      </Animated.View>
       <Text variant="title" align="center">
         {title}
+      </Text>
+      {/* Always rendered (empty at first) so the card doesn't jump when a line appears. */}
+      <Text
+        variant="reading"
+        color={palette.navyMuted}
+        align="center"
+        style={styles.subline}
+        importantForAccessibility="no"
+      >
+        {subline ?? " "}
       </Text>
     </View>
   );
@@ -235,6 +316,7 @@ const styles = StyleSheet.create({
   },
   illustration: { marginBottom: space[5] },
   title: { marginBottom: space[2] },
+  subline: { marginTop: space[2], minHeight: 24 },
   body: { maxWidth: 320, marginBottom: space[6] },
   skeletonCard: {
     gap: space[3],

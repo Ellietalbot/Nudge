@@ -22,6 +22,7 @@ import {
 import { ASK_PROMPT } from "@/lib/prompts";
 import { ASK_SCHEMA } from "@/lib/schemas";
 import { router } from "expo-router";
+import { firm } from "@/lib/haptics";
 import { useEffect, useRef, useState } from "react";
 import { Keyboard, KeyboardAvoidingView, Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -196,7 +197,10 @@ export default function Ask() {
             size="lg"
             fullWidth
             icon={({ color, size }) => <IconLightbulb color={color} size={size} />}
-            onPress={() => router.push("/explore/hypothesize")}
+            onPress={() => {
+              firm(); // on to step 3
+              router.push("/explore/hypothesize");
+            }}
           />
         )}
         {/* Room for the home indicator (there is no tab bar). */}

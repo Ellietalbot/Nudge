@@ -23,6 +23,7 @@ import { preparePhoto } from "@/lib/photo";
 import { OBSERVE_PROMPT } from "@/lib/prompts";
 import { OBSERVE_SCHEMA } from "@/lib/schemas";
 import { router, useLocalSearchParams } from "expo-router";
+import { firm } from "@/lib/haptics";
 import { useEffect, useState } from "react";
 import { Image, View } from "react-native";
 import { getCameraEnabled } from "@/lib/camera-setting";
@@ -94,6 +95,7 @@ export default function Observe() {
             content: result.reply,
           });
           setPhotoUri(uri);
+          firm(); // on to step 2
           router.replace("/explore/ask");
           return;
         }
@@ -124,12 +126,23 @@ export default function Observe() {
     if (!trimmed) return;
     reset();
     addMessages({ role: "user", content: foundLine(trimmed) });
+    firm(); // on to step 2
     router.push("/explore/ask");
   }
   let card;
 
   if (status === "loading") {
-    card = <ThinkingState title="Nudge is taking a look…" />;
+    card = (
+      <ThinkingState
+        title="Nudge is taking a look…"
+        illustration="robotScanning"
+        lines={[
+          "Looking really closely…",
+          "Hmm, interesting!",
+          "Almost ready…",
+        ]}
+      />
+    );
   } else if (status === "error") {
     const isPhotoError = errorKind === "photo";
     card = (

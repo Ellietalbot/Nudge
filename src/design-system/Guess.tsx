@@ -9,6 +9,8 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { tap } from '@/lib/haptics';
+
 import { Button } from './Button';
 import { PraisePill } from './Chips';
 import { IconCheck, IconLightbulb } from './icons';
@@ -17,6 +19,11 @@ import { fontFamily, focusRing, hairline, hitSlopFor, palette, radius, shadow, s
 
 const guess = getStep('hypothesize');
 const tileH = 64;
+
+/** Adds a light buzz to a press handler (none if there's no handler). */
+function withTap(onPress?: () => void) {
+  return onPress && (() => { tap(); onPress(); });
+}
 
 // ── WordTile ──────────────────────────────────────────────────────────────────
 
@@ -27,7 +34,7 @@ export function WordTile({ word, picked = false, onPress }: WordTileProps) {
   const press = picked ? guess.press : palette.edge;
   return (
     <Pressable
-      onPress={onPress}
+      onPress={withTap(onPress)}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       hitSlop={hitSlopFor(tileH)}
@@ -76,7 +83,7 @@ export function BlankSlot({ value, onPress }: BlankSlotProps) {
   }
   return (
     <Pressable
-      onPress={onPress}
+      onPress={withTap(onPress)}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       hitSlop={hitSlopFor(tileH)}

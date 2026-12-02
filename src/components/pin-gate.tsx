@@ -9,6 +9,7 @@ import {
 import { goHome } from "@/lib/go-home";
 import { useFocusEffect } from "expo-router";
 import * as SecureStore from "expo-secure-store";
+import { error } from "@/lib/haptics";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, View } from "react-native";
 
@@ -74,6 +75,7 @@ export default function PinGate({ onUnlock }: { onUnlock: () => void }) {
         setFirstPin("");
         setPin("");
         setPadState("wrong");
+        error(); // the two PINs didn't match
         setMode("setup");
       }
       return;
@@ -93,6 +95,7 @@ export default function PinGate({ onUnlock }: { onUnlock: () => void }) {
     } else {
       setPadState("wrong");
     }
+    error(); // wrong PIN (or now locked)
   }
 
   function press(digit: string) {

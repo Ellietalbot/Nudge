@@ -15,6 +15,8 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { tap } from '@/lib/haptics';
+
 import type { IconProps } from './icons';
 import { stepIcon } from './stepIcons';
 import { Text } from './Text';
@@ -56,7 +58,7 @@ function ReplyPill({ reply, onPick }: { reply: QuickReply; onPick: (label: strin
   const Icon = reply.forward ? stepIcon[reply.forward] : reply.icon;
   return (
     <Pressable
-      onPress={() => onPick(reply.label)}
+      onPress={() => { tap(); onPick(reply.label); }}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       hitSlop={hitSlopFor(MIN_HEIGHT)}

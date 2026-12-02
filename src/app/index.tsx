@@ -23,6 +23,7 @@ import { useProfiles } from "@/lib/profiles";
 import { savedPhotoUri } from "@/lib/saved-photo";
 import { router, useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
+import { tap } from "@/lib/haptics";
 import { useCallback, useState } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 
@@ -154,7 +155,10 @@ export default function Home() {
           label={idea ? "Another idea" : "Give me an idea"}
           hint="Nudge suggests something to look for"
           icon={(c) => <IconLightbulb size={26} color={c} />}
-          onPress={() => setIdeas((n) => (n === null ? 0 : n + 1))}
+          onPress={() => {
+            tap();
+            setIdeas((n) => (n === null ? 0 : n + 1));
+          }}
         />
       </View>
 

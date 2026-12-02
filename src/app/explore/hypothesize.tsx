@@ -20,6 +20,7 @@ import { askNudge, NudgeError, NudgeErrorKind } from "@/lib/nudge-api";
 import { HYPOTHESIZE_PROMPT } from "@/lib/prompts";
 import { HYPOTHESIZE_SCHEMA } from "@/lib/schemas";
 import { router } from "expo-router";
+import { firm } from "@/lib/haptics";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -86,6 +87,7 @@ export default function Hypothesize() {
   function handleDone(sentence: string) {
     trimTo(start); // replace an earlier guess instead of adding a second one
     addMessages({ role: "user", content: sentence });
+    firm(); // on to step 4
     router.push({
       pathname: "/explore/investigate",
       params: gotItParams("Your guess is saved!"),
