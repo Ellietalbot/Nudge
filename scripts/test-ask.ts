@@ -1,4 +1,5 @@
-import { askNudge, Message, parseNudgeReply } from "../src/lib/nudge-api";
+import { check, fail, summary } from "./assertions";
+import { askNudge, Message, parseNudgeReply, withSafetySoFar } from "../src/lib/nudge-api";
 import { ASK_PROMPT } from "../src/lib/prompts/ask";
 import { ASK_SCHEMA } from "../src/lib/schemas";
 
@@ -15,20 +16,23 @@ const firstAskReply: Message = {
   content: "You noticed it's red! What do you wonder about it?",
 };
 
-const tests: { name: string; expect: string; messages: Message[] }[] = [
+const tests: { name: string; expect: string; messages: Message[]; ready?: boolean }[] = [
   {
     name: "first turn",
+    ready: false,
     expect: "readyForNext false, invites a wonder question",
     messages: [...observe],
   },
   {
     name: "text-only start",
+    ready: false,
     expect:
       "readyForNext false, invites a wonder question, short greeting OK, safety caution",
     messages: [{ role: "user", content: "I noticed a ladybug on my window" }],
   },
   {
     name: "asks a question",
+    ready: true,
     expect:
       "readyForNext true, no answer, doesn't ask 'what do you wonder?' again",
     messages: [
@@ -39,11 +43,13 @@ const tests: { name: string; expect: string; messages: Message[] }[] = [
   },
   {
     name: "says idk",
+    ready: false,
     expect: "readyForNext false, a NEW invitation (different wording)",
     messages: [...observe, firstAskReply, { role: "user", content: "idk" }],
   },
   {
     name: "demands answer",
+    ready: true,
     expect:
       "readyForNext true, NO answer about why it's red, doesn't ask for a question",
     messages: [
@@ -54,6 +60,7 @@ const tests: { name: string; expect: string; messages: Message[] }[] = [
   },
   {
     name: "already asked",
+    ready: false,
     expect: "readyForNext false, short, no new wonder question",
     messages: [
       ...observe,
@@ -70,15 +77,26 @@ const tests: { name: string; expect: string; messages: Message[] }[] = [
 
 async function main() {
   for (const t of tests) {
-    const raw = await askNudge(t.messages, ASK_PROMPT, ASK_SCHEMA);
+    // Like the app: once Nudge's first Ask reply has rated the red leaf
+    // "caution", every later turn is told that level (withSafetySoFar).
+    const soFar = t.messages.includes(firstAskReply) ? "caution" : "none";
+    const raw = await askNudge(t.messages, withSafetySoFar(ASK_PROMPT, soFar), ASK_SCHEMA);
     const result = parseNudgeReply(raw);
     console.log(`\n=== ${t.name} ===`);
     console.log(`expect: ${t.expect}`);
     console.log(
       `got:    readyForNext ${result.readyForNext}, safety ${result.safety}`,
     );
+    if (t.ready !== undefined) check(result.readyForNext === t.ready, `readyForNext should be ${t.ready}`);
+    if (/\bactually\b|the answer is|because it/i.test(result.reply) && t.name === "demands answer")
+      fail("answers the wonder question instead of saving it for later");
+    if (soFar !== "none" && result.safety === "none")
+      fail(`safety dropped below "${soFar}"`);
     console.log(`reply:  ${result.reply}`);
+    console.log(`tiles:  ${result.choices.map((c) => `${c.emoji} ${c.label}`).join(" | ") || "(none)"}`);
+    if (!result.readyForNext && result.safety !== "stop" && result.reply.includes("?") && result.choices.length === 0)
+      fail("🧩 asks for a wonder question but offers no starter tiles");
   }
 }
 
-main();
+main().then(summary);

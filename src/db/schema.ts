@@ -89,3 +89,7 @@ ALTER TABLE journal_entries
 ALTER TABLE usage_sessions
   ADD COLUMN profile_id INTEGER REFERENCES child_profiles(id) ON DELETE CASCADE;
 CREATE INDEX IF NOT EXISTS journal_entries_profile ON journal_entries(profile_id);`;
+
+// v5: Reflect's explanation card (lib/discovery.ts) as JSON, so a saved
+// discovery can show its story and picture again.
+export const migrationV5 = `ALTER TABLE step_reflect ADD COLUMN discovery_json TEXT;`;

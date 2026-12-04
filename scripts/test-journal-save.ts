@@ -15,6 +15,7 @@ import {
   migrationV2,
   migrationV3,
   migrationV4,
+  migrationV5,
   schema,
 } from "../src/db/schema";
 import { saveUsageSession, usageSecondsSince } from "../src/db/usage";
@@ -72,6 +73,7 @@ const entry: JournalEntryData = {
   hypothesis: "each key has its own spot.",
   experiment: "Let's test it!\n1. Draw four squares",
   finding: "Each key sends its own signal.",
+  discovery: null,
   safety: "doNotTouch",
   chat: [
     { step: "observe", sender: "child", text: "Look what I found!" },
@@ -90,6 +92,7 @@ async function main() {
   sqlite.exec(migrationV2);
   sqlite.exec(migrationV3);
   sqlite.exec(migrationV4);
+  sqlite.exec(migrationV5);
   const db = fakeExpoDb(sqlite);
   const kid = await addProfile(db, "Ava");
 
@@ -281,6 +284,24 @@ async function main() {
     { id: 3, message_count: 0 },
   );
 
+  // A discovery card and its safety level come back on the entry's page.
+  const card = {
+    title: "Why do mushrooms have spots?", bigIdea: "Spots can be leftover covers!",
+    takeaway: "Some mushroom spots are bits of a cover the mushroom had when it was tiny.",
+    guessed: "Spots scare animals away.", tried: "Drawing paper mushrooms.",
+    showed: "Our paper mushrooms were a pretend version.", predicted: "",
+    limit: "Our paper test can't tell us what real animals think.",
+    visual: { kind: "beforeAfter" as const, lead: "", items: [{ emoji: "🥚", label: "Young", caption: "" }, { emoji: "🍄", label: "Grown", caption: "" }] },
+    more: "",
+  };
+  await saveExploration(db, { ...entry, discovery: card, finding: card.takeaway, safety: "doNotTouch" }, kid);
+  const saved = await getEntrySummary(db, 4);
+  check(
+    "a saved discovery keeps its safety level and its limit",
+    { safety: saved?.safety_level, limit: saved?.discovery_json ? JSON.parse(saved.discovery_json).limit : null },
+    { safety: "doNotTouch", limit: card.limit },
+  );
+
   await profileChecks();
 
   console.log(failures === 0 ? "\nAll passed 🎉" : `\n${failures} failed`);
@@ -304,6 +325,7 @@ async function profileChecks() {
     "INSERT INTO usage_sessions (started_at, ended_at) VALUES ('2026-11-30T10:00:00.000Z', '2026-11-30T10:05:00.000Z')",
   );
   old.exec(migrationV4);
+  old.exec(migrationV5);
   check(
     "no old name → no profile made",
     await adoptFirstChild(oldDb, null),
@@ -340,6 +362,7 @@ async function profileChecks() {
   two.exec(migrationV2);
   two.exec(migrationV3);
   two.exec(migrationV4);
+  two.exec(migrationV5);
   two.exec("PRAGMA foreign_keys = ON");
   const db = fakeExpoDb(two);
   const ava = await addProfile(db, "Ava");

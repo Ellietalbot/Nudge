@@ -12,12 +12,16 @@ import { ERROR_COPY } from "@/lib/error-copy";
 import { gotItParams, useGotItFromParams } from "@/lib/got-it";
 import { useExploration } from "@/lib/exploration-context";
 import {
-  parseInvestigationReply,
   type InvestigationResult,
 } from "@/lib/investigate";
-import { askNudge, NudgeError, NudgeErrorKind } from "@/lib/nudge-api";
+import {
+  askNudge,
+  NudgeError,
+  NudgeErrorKind,
+} from "@/lib/nudge-api";
 import { INVESTIGATE_PROMPT } from "@/lib/prompts";
 import { INVESTIGATE_SCHEMA } from "@/lib/schemas";
+import { planInvestigation } from "@/lib/validate-investigation";
 import { router } from "expo-router";
 import { firm } from "@/lib/haptics";
 import { useEffect, useState } from "react";
@@ -54,17 +58,24 @@ export default function Investigate() {
   // 3. The fetch lives inside an effect, with its `cancelled` flag.
   useEffect(() => {
     let cancelled = false;
+    // A "stop" earlier in this exploration ends it: no new step is generated.
+    if (safety === "stop") {
+      setStatus("ready");
+      return;
+    }
 
     async function getExperiment() {
       try {
         // 4. No start message: the conversation already ends with the guess.
-        const raw = await askNudge(
+        // Ask, check it in code, revise once if needed, or fall back safely.
+        const { result: parsed, problems, revised } = await planInvestigation(
           messages.slice(0, start),
           INVESTIGATE_PROMPT,
           INVESTIGATE_SCHEMA,
+          safety,
+          askNudge,
         );
-        const parsed = parseInvestigationReply(raw);
-        console.log("Nudge says (Investigate):", parsed);
+        console.log("Nudge says (Investigate):", parsed, { revised, problems });
         if (!cancelled) {
           setResult(parsed);
           raiseSafety(parsed.safety);
@@ -96,6 +107,7 @@ export default function Investigate() {
       {
         role: "assistant",
         content: `Let's test it! ${result.question}\n${plan}`,
+        investigation: result.plan, // what it can and can't show, for Reflect
       },
       { role: "user", content: "I did it!" },
     );
@@ -132,7 +144,7 @@ export default function Investigate() {
         }}
       />
     );
-  } else if (result && safety === "stop") {
+  } else if (safety === "stop") {
     card = <SafetyCard level="stop" />;
   } else if (result) {
     card = (

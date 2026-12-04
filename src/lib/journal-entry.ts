@@ -1,6 +1,7 @@
 import type { Message, NudgeSafety, TextBlock } from "./nudge-api";
 import type { StepId } from "@/design-system";
 import type { StepStarts } from "./exploration-context";
+import type { Discovery } from "./discovery";
 
 // One message as the journal stores it: which step, who said it, and the words.
 export type ChatLine = {
@@ -18,7 +19,8 @@ export type JournalEntryData = {
   childQuestion: string | null; // step_ask.child_question_text
   hypothesis: string | null; // step_hypothesize.hypothesis_text
   experiment: string | null; // step_investigate.experiment_text
-  finding: string | null; // step_reflect.finding_text
+  finding: string | null; // step_reflect.finding_text: the card's takeaway, or Nudge's last words
+  discovery: Discovery | null; // step_reflect.discovery_json: the explanation card
   safety: NudgeSafety; // journal_entries.safety_level
   chat: ChatLine[];
 };
@@ -59,6 +61,9 @@ export function buildEntry(
     text: messageText(message),
   }));
 
+  const discovery =
+    [...messages].reverse().find((m) => m.discovery)?.discovery?.card ?? null;
+
   function first(step: StepId, sender: ChatLine["sender"]): string | null {
     return (
       chat.find((l) => l.step === step && l.sender === sender)?.text ?? null
@@ -78,7 +83,10 @@ export function buildEntry(
     childQuestion: last("ask", "child"), // the question that moved them on
     hypothesis: last("hypothesize", "child"),
     experiment: first("investigate", "nudge"), // "Let's test it!" + the plan
-    finding: last("reflect", "nudge"), // the explanation comes last
+    // The short "Did you know?" answer when there's a card; otherwise the
+    // explanation, which comes last.
+    finding: discovery?.takeaway ?? last("reflect", "nudge"),
+    discovery,
     safety,
     chat,
   };
@@ -119,4 +127,27 @@ export function chatToThread(chat: ChatLine[]): {
     }
   });
   return { messages, stepStarts };
+}
+
+// What the discovery story shows (DiscoveryStory). With a card, its short parts;
+// without one (an older entry, or Nudge never explained), the saved words.
+export function storyOf(entry: {
+  childQuestion: string | null;
+  noticed: string | null;
+  hypothesis: string | null;
+  finding: string | null;
+  discovery: Discovery | null;
+}) {
+  const d = entry.discovery;
+  return {
+    title: d?.title || entry.childQuestion || entry.noticed || "My discovery",
+    guessed: d?.guessed || entry.hypothesis?.replace(/^I think\s+/i, "") || null,
+    tried: d?.tried || null,
+    showed: d?.showed || null,
+    predicted: d?.predicted || null,
+    limit: d?.limit || null,
+    bigIdea: d?.bigIdea || null,
+    takeaway: d?.takeaway || entry.finding,
+    more: d?.more || null,
+  };
 }

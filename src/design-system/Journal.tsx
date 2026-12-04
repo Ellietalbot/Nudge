@@ -141,7 +141,7 @@ export function JournalEntryPreview({ question, line, stepId, done, date, locati
   const s = getStep(stepId);
   const Icon = stepIcon[stepId];
   const focus = useFocus();
-  const status = done ? 'Found it out!' : `Still exploring, ${s.label}`;
+  const status = done ? 'Found it out!' : `Still exploring, ${s.short}`;
   return (
     <Pressable
       onPress={onPress}
@@ -161,7 +161,7 @@ export function JournalEntryPreview({ question, line, stepId, done, date, locati
         </View>
         {/* Words on a solid panel so the grid never fights them */}
         <View style={styles.previewPanel}>
-          {done ? <FoundItOut /> : <StepChip stepId={stepId} label={`Still exploring · ${s.label}`} />}
+          {done ? <FoundItOut /> : <StepChip stepId={stepId} label={`Still exploring · ${s.short}`} />}
           <Text variant="title" style={f(800, 19, 23)}>{question}</Text>
           <StarterLine stepId={stepId} line={line} style={f(500, 17, 23)} />
           <View style={styles.meta}>

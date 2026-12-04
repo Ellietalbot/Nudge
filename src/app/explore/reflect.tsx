@@ -1,14 +1,13 @@
+import { currentQuestion } from "@/components/activity-parts";
 import { ChatThread } from "@/components/chat-thread";
 import { Screen } from "@/components/screen";
 import {
+  AnswerCard,
   IconCheck,
-  BackLink,
   Button,
   ErrorState,
-  QuickReplies,
   SafetyCard,
   StepProgress,
-  TextField,
 } from "@/design-system";
 import { ERROR_COPY } from "@/lib/error-copy";
 import { useGotItFromParams } from "@/lib/got-it";
@@ -19,13 +18,16 @@ import {
   NudgeErrorKind,
   parseNudgeReply,
   REFLECT_FALLBACK_REPLY,
+  withSafetySoFar,
 } from "@/lib/nudge-api";
+import { discoveryWords, enforceLimit } from "@/lib/discovery";
 import { REFLECT_PROMPT } from "@/lib/prompts";
 import { REFLECT_SCHEMA } from "@/lib/schemas";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Keyboard, KeyboardAvoidingView, Platform, View } from "react-native";
+import { KeyboardAvoidingView, Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+
 
 export default function Reflect() {
   const {
@@ -41,9 +43,8 @@ export default function Reflect() {
   );
   const [ready, setReady] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [text, setText] = useState("");
   const started = useRef(false);
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [writing, setWriting] = useState(false);
   const [errorKind, setErrorKind] = useState<NudgeErrorKind>("server");
   const insets = useSafeAreaInsets();
   const gotIt = useGotItFromParams();
@@ -53,21 +54,13 @@ export default function Reflect() {
   }, []);
 
   useEffect(() => {
-    const show = Keyboard.addListener("keyboardWillShow", () =>
-      setKeyboardOpen(true),
-    );
-    const hide = Keyboard.addListener("keyboardWillHide", () =>
-      setKeyboardOpen(false),
-    );
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
-
-  useEffect(() => {
     const last = messages[messages.length - 1];
 
+    // A "stop" earlier in this exploration ends it: no more calls to Nudge.
+    if (safety === "stop") {
+      setStatus("ready");
+      return;
+    }
     if (!last || last.role !== "user") {
       setStatus("ready");
       return;
@@ -77,11 +70,36 @@ export default function Reflect() {
 
     async function getNudgeReply() {
       try {
-        const raw = await askNudge(messages, REFLECT_PROMPT, REFLECT_SCHEMA);
+        const raw = await askNudge(
+          messages,
+          withSafetySoFar(REFLECT_PROMPT, safety),
+          REFLECT_SCHEMA,
+        );
         const result = parseNudgeReply(raw, REFLECT_FALLBACK_REPLY);
 
         console.log("Nudge says (Reflect):", result);
-        addMessages({ role: "assistant", content: result.reply });
+        // The first explanation card is THE discovery: a follow-up never
+        // replaces it. Its limit is enforced from the investigation's plan.
+        const plan = messages.find((m) => m.investigation)?.investigation;
+        const card =
+          result.discovery && !messages.some((m) => m.discovery)
+            ? enforceLimit(result.discovery, plan)
+            : null;
+        addMessages(
+          card
+            ? {
+                // Claude and the journal keep every word; the chat shows the
+                // short reply in a bubble and the card under it.
+                role: "assistant",
+                content: `${result.reply} ${discoveryWords(card)}`,
+                discovery: { intro: result.reply, card },
+              }
+            : {
+                role: "assistant",
+                content: result.reply,
+                choices: result.choices,
+              },
+        );
         raiseSafety(result.safety);
         setReady((prev) => prev || result.readyForNext);
         setStatus("ready");
@@ -95,12 +113,11 @@ export default function Reflect() {
     getNudgeReply();
   }, [attempt]);
 
-  function send(said: string = text) {
+  function send(said: string) {
     const trimmed = said.trim();
     if (!trimmed || status === "loading") return;
 
     addMessages({ role: "user", content: trimmed });
-    setText("");
     started.current = false; // allow the effect to call Nudge again
     setStatus("loading");
     setAttempt((a) => a + 1); // re-runs the effect
@@ -113,17 +130,18 @@ export default function Reflect() {
     .slice(stepStarts.reflect ?? messages.length)
     .filter((m) => m.role === "user").length;
 
-  // Tap-to-answer, after Nudge has asked something. Hidden while typing.
-  const lastMessage = messages[messages.length - 1];
-  const showReplies =
-    status === "ready" &&
-    safety !== "stop" &&
-    lastMessage?.role === "assistant" &&
-    !keyboardOpen &&
-    !text.trim();
-
   const showSave =
     (ready || reflectTurns >= 4) && safety !== "stop" && status !== "loading";
+  const { choices } = currentQuestion(messages);
+  // The newest explanation card has its own "Now I get it!", so the big
+  // button is only for when the card has scrolled up (follow-ups) or never came.
+  const cardIsLast = !!messages[messages.length - 1]?.discovery;
+  // Tiles only when Nudge has just asked something and the child can answer.
+  // After an explanation card, "Tell Nudge something else" stays available.
+  const showAnswers =
+    status === "ready" &&
+    safety !== "stop" &&
+    messages[messages.length - 1]?.role === "assistant";
 
   return (
     <Screen scroll={false} overlay={gotIt}>
@@ -132,75 +150,54 @@ export default function Reflect() {
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         keyboardVerticalOffset={100}
       >
-        <View>
-          <StepProgress current={4} onBack={() => router.back()} />
-        </View>
-        <ChatThread
-          messages={messages}
-          stepStarts={stepStarts}
-          loading={status === "loading"}
+      <StepProgress current={4} onBack={() => router.back()} />
+      <ChatThread
+        messages={messages}
+        stepStarts={stepStarts}
+        loading={status === "loading"}
+        onDiscoveryDone={() => router.push("/explore/discovery")}
+      />
+      {safety !== "none" && safety !== "stop" && (
+        <SafetyCard
+          level={safety}
+          compact={safety === "caution" || safety === "askAdult"}
         />
-        {safety !== "none" && safety !== "stop" && (
-          <SafetyCard
-            level={safety}
-            compact={safety === "caution" || safety === "askAdult"}
-          />
-        )}
-        {status === "error" && (
-          <ErrorState
-            title={ERROR_COPY[errorKind].title}
-            body={ERROR_COPY[errorKind].body}
-            onRetry={() => {
-              setStatus("loading");
-              setAttempt((a) => a + 1);
-            }}
-          />
-        )}
-        {safety === "stop" && <SafetyCard level="stop" />}
-        {showReplies && (
-          <QuickReplies
-            replies={[{ label: "I'm not sure" }, { label: "Can you explain it?" }]}
-            onPick={(label) => send(label)}
-          />
-        )}
-        {status !== "error" && safety !== "stop" && (
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "flex-end",
-              gap: 8,
-            }}
-          >
-            <View style={{ flex: 1 }}>
-              <TextField
-                label="Your message"
-                hideLabel
-                value={text}
-                onChangeText={setText}
-                placeholder="Like: The sunny one melted first…"
-              />
-            </View>
-            <Button
-              label="Send"
-              variant="secondary"
-              onPress={() => send()}
-              disabled={!text.trim() || status === "loading"}
-            />
-          </View>
-        )}
-        {/* The one big way forward: on to the "You made a discovery!" screen,
-            which saves to the journal. Hidden while typing. */}
-        {showSave && !keyboardOpen && (
-          <Button
-            label="I found out!"
-            size="lg"
-            fullWidth
-            icon={({ color, size }) => <IconCheck color={color} size={size} />}
-            onPress={() => router.push("/explore/discovery")}
-          />
-        )}
-        {/* Room for the home indicator (there is no tab bar). */}
-        <View style={{ height: keyboardOpen ? 0 : insets.bottom }} />
+      )}
+      {safety === "stop" && <SafetyCard level="stop" />}
+      {status === "error" && (
+        <ErrorState
+          title={ERROR_COPY[errorKind].title}
+          body={ERROR_COPY[errorKind].body}
+          onRetry={() => {
+            setStatus("loading");
+            setAttempt((a) => a + 1);
+          }}
+        />
+      )}
+      {/* The one big way forward: on to the "You made a discovery!" screen,
+          which saves to the journal. Hidden while typing. */}
+      {showSave && !writing && !cardIsLast && (
+        <Button
+          label="I found out!"
+          size="lg"
+          fullWidth
+          icon={({ color, size }) => <IconCheck color={color} size={size} />}
+          onPress={() => router.push("/explore/discovery")}
+        />
+      )}
+      {/* Tap-to-answer, docked under the chat like the Make a guess builder. */}
+      {showAnswers && (
+        <AnswerCard
+          key={messages.length}
+          choices={choices}
+          done={showSave}
+          placeholder="Like: The sunny one melted first"
+          onAnswer={send}
+          onWritingChange={setWriting}
+        />
+      )}
+      {/* Room for the home indicator (there is no tab bar). */}
+      <View style={{ height: writing ? 0 : insets.bottom }} />
       </KeyboardAvoidingView>
     </Screen>
   );

@@ -16,7 +16,12 @@ import {
   parseHypothesisReply,
   type HypothesisResult,
 } from "@/lib/hypothesize";
-import { askNudge, NudgeError, NudgeErrorKind } from "@/lib/nudge-api";
+import {
+  askNudge,
+  NudgeError,
+  NudgeErrorKind,
+  withSafetySoFar,
+} from "@/lib/nudge-api";
 import { HYPOTHESIZE_PROMPT } from "@/lib/prompts";
 import { HYPOTHESIZE_SCHEMA } from "@/lib/schemas";
 import { router } from "expo-router";
@@ -53,12 +58,17 @@ export default function Hypothesize() {
 
   useEffect(() => {
     let cancelled = false;
+    // A "stop" earlier in this exploration ends it: no new step is generated.
+    if (safety === "stop") {
+      setStatus("ready");
+      return;
+    }
 
     async function getChips() {
       try {
         const raw = await askNudge(
           [...messages.slice(0, start), HYPOTHESIZE_START],
-          HYPOTHESIZE_PROMPT,
+          withSafetySoFar(HYPOTHESIZE_PROMPT, safety),
           HYPOTHESIZE_SCHEMA,
         );
         const parsed = parseHypothesisReply(raw);
@@ -107,7 +117,7 @@ export default function Hypothesize() {
         }}
       />
     );
-  } else if (status === "ready" && result && safety === "stop") {
+  } else if (safety === "stop") {
     // Distress or inappropriate content: no builder, so the loop can't continue.
     dock = <SafetyCard level="stop" />;
   } else if (status === "ready" && result) {

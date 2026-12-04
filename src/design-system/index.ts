@@ -29,3 +29,6 @@ export * from './Paper';
 export * from './Journal';
 export * from './Investigation';
 export * from './PinPad';
+export * from './Activity';
+export * from './Explanation';
+export * from './DiscoveryStory';

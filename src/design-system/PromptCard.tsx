@@ -31,10 +31,10 @@ export type PromptCardProps = {
 /** How the child answers at each step. */
 export const answerMethod: Record<StepId, string> = {
   observe: 'Photo first, then a few words',
-  ask: 'Type it',
+  ask: 'Tap a wonder starter, or tell Nudge',
   hypothesize: 'Word tiles (the hypothesis builder)',
   investigate: 'After the "what to do" checklist',
-  reflect: 'Type it, then it saves to the journal',
+  reflect: 'Tap an answer or tell Nudge, then it saves to the journal',
 };
 
 export function PromptCard({ stepId, question, example, starter, photo, value, onChangeText, onSave, onAddPhoto }: PromptCardProps) {

@@ -86,12 +86,12 @@ function furthestStep(e: DashboardRow): StepId {
   return "observe";
 }
 
-/** "Finished", or where they stopped, in plain words ("Guess!" loses its "!"). */
+/** "Finished", or where they stopped, in the same words the child sees. */
 function progressLabel(e: DashboardRow): string {
   const reached = furthestStep(e);
   return reached === "reflect"
     ? "Finished"
-    : `Stopped at ${step(reached).label.replace("!", "")}`;
+    : `Stopped at ${step(reached).short}`;
 }
 
 function titleOf(e: DashboardRow): string {

@@ -47,9 +47,10 @@ export async function saveExploration(
       null, // the child doesn't write results yet
     );
     await txn.runAsync(
-      "INSERT INTO step_reflect (journal_entry_id, finding_text) VALUES (?, ?)",
+      "INSERT INTO step_reflect (journal_entry_id, finding_text, discovery_json) VALUES (?, ?, ?)",
       entryId,
       data.finding,
+      data.discovery ? JSON.stringify(data.discovery) : null,
     );
 
     // `for...of` with `await` keeps the messages in order.
@@ -107,6 +108,18 @@ export async function listEntries(
   );
 }
 
+// How many explorations this child has saved: "Discovery #N" is this plus one.
+export async function countEntries(
+  db: SQLiteDatabase,
+  profileId: number,
+): Promise<number> {
+  const row = await db.getFirstAsync<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM journal_entries WHERE profile_id = ?",
+    profileId,
+  );
+  return row?.n ?? 0;
+}
+
 // One entry's chat, oldest first, for the entry detail screen.
 export async function getEntryChat(
   db: SQLiteDatabase,
@@ -151,6 +164,8 @@ export type EntrySummary = {
   created_at: string;
   photo_path: string | null;
   child_question_text: string | null;
+  discovery_json: string | null;
+  safety_level: NudgeSafety | null;
 };
 
 // The top of one entry's page: when it was saved, its photo and the question.
@@ -160,10 +175,11 @@ export async function getEntrySummary(
   id: number,
 ): Promise<EntrySummary | null> {
   return db.getFirstAsync<EntrySummary>(
-    `SELECT e.created_at, o.photo_path, a.child_question_text
+    `SELECT e.created_at, e.safety_level, o.photo_path, a.child_question_text, r.discovery_json
    FROM journal_entries e
    LEFT JOIN step_observe o ON o.journal_entry_id = e.id
    LEFT JOIN step_ask     a ON a.journal_entry_id = e.id
+   LEFT JOIN step_reflect r ON r.journal_entry_id = e.id
    WHERE e.id = ?`,
     id,
   );

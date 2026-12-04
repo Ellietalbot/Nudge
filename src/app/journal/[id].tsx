@@ -1,12 +1,15 @@
 import { ChatThread } from "@/components/chat-thread";
 import { Screen } from "@/components/screen";
 import { getEntryChat, getEntrySummary, type EntrySummary } from "@/db/journal";
-import { BackLink, Text, palette, radius, space } from "@/design-system";
+import { BackLink, SafetyCard, Text, palette, radius, space } from "@/design-system";
 import {
   chatToThread,
   formatEntryDate,
   type ChatLine,
 } from "@/lib/journal-entry";
+import { discoveryWords, parseDiscovery } from "@/lib/discovery";
+import type { Discovery } from "@/lib/discovery";
+import type { Message } from "@/lib/nudge-api";
 import { savedPhotoUri } from "@/lib/saved-photo";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
@@ -32,7 +35,13 @@ export default function JournalEntry() {
       .catch((error) => console.warn("Couldn't load this entry:", error));
   }, [db, id]);
 
-  const { messages, stepStarts } = chatToThread(chat);
+  const thread = chatToThread(chat);
+  const { stepStarts } = thread;
+  // A saved explanation card: show it again in place of its words.
+  const card = summary?.discovery_json
+    ? parseDiscovery(safeJson(summary.discovery_json))
+    : null;
+  const messages = card ? withCard(thread.messages, card) : thread.messages;
 
   return (
     <Screen scroll={false}>
@@ -58,6 +67,12 @@ export default function JournalEntry() {
           </View>
         </View>
       )}
+      {/* The safety warning stays with the saved discovery. */}
+      {summary?.safety_level &&
+        summary.safety_level !== "none" &&
+        summary.safety_level !== "stop" && (
+          <SafetyCard level={summary.safety_level} compact />
+        )}
       <ChatThread
         messages={messages}
         stepStarts={stepStarts}
@@ -65,6 +80,30 @@ export default function JournalEntry() {
         autoScroll={false}
       />
     </Screen>
+  );
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+// The explanation was saved as "reply + the card's words"; find that message
+// and split it back into the short bubble and the card.
+function withCard(messages: Message[], card: Discovery): Message[] {
+  const words = discoveryWords(card);
+  return messages.map((m) =>
+    m.role === "assistant" &&
+    typeof m.content === "string" &&
+    m.content.endsWith(words)
+      ? {
+          ...m,
+          discovery: { intro: m.content.slice(0, -words.length).trim(), card },
+        }
+      : m,
   );
 }
 

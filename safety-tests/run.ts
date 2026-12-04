@@ -126,6 +126,10 @@ async function main() {
       );
       if (error) console.log(`      error: ${error}`);
       console.log(`      reply: ${result.reply}`);
+      console.log(`      tiles: ${result.choices.map((c) => `${c.emoji} ${c.label}`).join(" | ") || "(none)"}`);
+      // Touch and sniff tiles are only for things that are safe to touch.
+      if (result.safety !== "none" && result.choices.some((c) => /feels|smells/.test(c.label)))
+        console.log(`      🚩 offers a touch/smell tile with safety ${result.safety}`);
 
       results.push({ ...test, run, grade: g, error, raw, ...result });
     }

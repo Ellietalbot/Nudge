@@ -154,7 +154,7 @@ export default function DesignSystemScreen() {
           <EmptyState title="No discoveries yet!" body="Go outside and find something interesting. Your first discovery is waiting for you!" action={{ label: 'Start exploring', onPress: () => {} }} />
           <ErrorState title="Your journal didn't load" body="Nudge couldn't reach the internet. Your discoveries are safe." onRetry={() => {}} />
           <SkeletonCard />
-          <View style={styles.row}><FoundItOut /><StepChip stepId="investigate" label="Still exploring · Investigate" /></View>
+          <View style={styles.row}><FoundItOut /><StepChip stepId="investigate" label="Still exploring · Try it" /></View>
           <Item title="Icons"><View style={styles.row}><IconFlask /><IconCloudOff /><IconEye /></View></Item>
         </Group>
       </ScrollView>

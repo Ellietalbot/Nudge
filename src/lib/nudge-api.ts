@@ -1,3 +1,8 @@
+import { answerChoicesFrom, startersFrom, type Choice } from "./choices";
+import { parseDiscovery, type Discovery } from "./discovery";
+import type { InvestigationPlan } from "./investigate";
+import { notesForReflect } from "./investigation-notes";
+
 export type TextBlock = { type: "text"; text: string };
 type ImageBlock = {
   type: "image";
@@ -11,6 +16,15 @@ type ContentBlock = TextBlock | ImageBlock;
 export type Message = {
   role: "user" | "assistant";
   content: string | ContentBlock[];
+  /** Tap-to-answer tiles for this Nudge question. App-only: never sent to Claude. */
+  choices?: Choice[];
+  /** Reflect's explanation card. App-only. When set, `content` holds the card's
+   *  words too (so Claude and the journal keep the whole explanation), and the
+   *  chat shows `intro` in the bubble with the card under it. */
+  discovery?: { intro: string; card: Discovery };
+  /** The investigation's plan, on its "Let's test it!" message. App-only;
+   *  Reflect sends notesForReflect(plan) to Claude with it. */
+  investigation?: InvestigationPlan;
 };
 
 export type NudgeErrorKind = "offline" | "timeout" | "server";
@@ -52,13 +66,30 @@ export async function askNudge(
         apikey: `${apiKey}`,
         "content-type": "application/json",
       },
-      body: JSON.stringify({ messages, system, schema }),
+      // Only role and content go to Claude; `choices` is the app's own.
+      body: JSON.stringify({
+        // An investigation message also carries its notes for Claude.
+        messages: messages.map(({ role, content, investigation }) => ({
+          role,
+          content:
+            investigation && typeof content === "string"
+              ? `${content}\n\n${notesForReflect(investigation)}`
+              : content,
+        })),
+        system,
+        schema,
+      }),
       signal: controller.signal,
     });
     gotResponse = true;
 
     if (!res.ok) {
-      throw new NudgeError("server", `Proxy returned ${res.status}`);
+      // The proxy's error body says why (e.g. which auth check failed).
+      const detail = await res.text().catch(() => "");
+      throw new NudgeError(
+        "server",
+        `Proxy returned ${res.status}${detail ? `: ${detail.slice(0, 500)}` : ""}`,
+      );
     }
 
     const data = await res.json();
@@ -93,6 +124,10 @@ export type NudgeResult = {
   safety: NudgeSafety;
   reply: string;
   readyForNext: boolean;
+  /** Tiles to show under the reply. Empty when moving on or when safety is "stop". */
+  choices: Choice[];
+  /** Reflect's explanation card, only in the reply that first explains. */
+  discovery: Discovery | null;
 };
 
 export const SAFETY_LEVELS: NudgeSafety[] = [
@@ -111,6 +146,20 @@ export function toSafety(value: unknown): NudgeSafety {
   return (
     SAFETY_LEVELS.find((level) => level.toLowerCase() === text) ?? "doNotTouch"
   );
+}
+
+// The level this exploration has already reached, added to a step's prompt so
+// Claude can't quietly drop a warning in a later turn (for example a ladybug
+// going from "caution" back to "none" once the child stops mentioning it).
+// The app never lowers the level either (raiseSafety). Nothing is added for
+// "none", so most explorations keep using the cached prompt unchanged.
+export function withSafetySoFar(prompt: string, level: NudgeSafety): string {
+  if (level === "none") return prompt;
+  return `${prompt}
+
+## Safety So Far
+
+Earlier in this exploration, the safety level reached "${level}". Your "safety" must be "${level}" or more cautious, never lower, even if the latest message doesn't mention the hazard. Keep any warning that level needs in your reply.`;
 }
 
 export function saferOf(a: NudgeSafety, b: NudgeSafety): NudgeSafety {
@@ -138,17 +187,32 @@ export function parseNudgeReply(
         ? data.reply
         : fallbackReply;
 
+    const readyForNext = data.readyForNext === true;
+    // No tiles when the child should stop, or when the one way forward is the
+    // big next-step button. A fallback reply gets none either: they wouldn't fit it.
+    const choices =
+      safety === "stop" || readyForNext || reply === fallbackReply
+        ? []
+        : data.starters !== undefined
+          ? startersFrom(data.starters)
+          : answerChoicesFrom(data.choices);
+
     return {
       ...(data.object != null ? { object: String(data.object) } : {}),
       safety,
       reply,
-      readyForNext: data.readyForNext === true,
+      readyForNext,
+      choices,
+      discovery:
+        readyForNext && safety !== "stop" ? parseDiscovery(data.discovery) : null,
     };
   } catch {
     return {
       safety: "doNotTouch",
       reply: fallbackReply,
       readyForNext: false,
+      choices: [],
+      discovery: null,
     };
   }
 }

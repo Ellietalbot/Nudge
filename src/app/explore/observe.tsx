@@ -18,6 +18,7 @@ import {
   NudgeSafety,
   parseNudgeReply,
 } from "@/lib/nudge-api";
+import { withISee } from "@/lib/choices";
 import { foundLine } from "@/lib/noticed";
 import { preparePhoto } from "@/lib/photo";
 import { OBSERVE_PROMPT } from "@/lib/prompts";
@@ -93,6 +94,7 @@ export default function Observe() {
           addMessages(firstMessage, {
             role: "assistant",
             content: result.reply,
+            choices: withISee(result.choices), // "I see…" + Claude's picks, for Ask's first screen
           });
           setPhotoUri(uri);
           firm(); // on to step 2

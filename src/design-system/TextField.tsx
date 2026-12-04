@@ -31,13 +31,15 @@ export type TextFieldProps = {
   hint?: string;
   /** Something went wrong in the app (not the child). */
   problem?: string;
+  /** Put the cursor in the field (and open the keyboard) when it appears. */
+  autoFocus?: boolean;
 };
 
 const placeholderColor = 'rgba(17, 24, 39, 0.65)';
 const glow = '0px 0px 0px 4px rgba(17, 24, 39, 0.12)';
 
 export function TextField({
-  label, hideLabel, value, defaultValue, onChangeText, placeholder, starter, starterColor = palette.navy, hint, problem,
+  label, hideLabel, value, defaultValue, onChangeText, placeholder, starter, starterColor = palette.navy, hint, problem, autoFocus,
 }: TextFieldProps) {
   const [focused, setFocused] = useState(false);
   const a11yLabel = starter ? `${label}. Starts with: ${starter}` : label;
@@ -63,6 +65,7 @@ export function TextField({
         ) : null}
         <TextInput
           multiline
+          autoFocus={autoFocus}
           value={value}
           defaultValue={defaultValue}
           onChangeText={onChangeText}

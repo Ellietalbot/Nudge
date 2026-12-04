@@ -63,6 +63,9 @@ There is no tab bar. The app is one stack: **Home** (`src/app/index.tsx`) leads 
 | `Navigation.tsx` | `BackLink`, `TopBar`, `tabColors` |
 | `Chat.tsx` | `NudgeAvatar`, `NudgeBubble`, `ChildBubble`, `PhotoBubble`, `TypingIndicator`, `StepDivider` |
 | `QuickReplies.tsx` | Quick replies after Nudge asks something |
+| `Activity.tsx` | `AnswerCard`, `ChoiceTile`: picture tiles to tap and "Tell Nudge", docked under the chat (Look closely, Wonder, What I learned) |
+| `Explanation.tsx` | `ExplanationCard`, `ExplainVisual`: Reflect's "Here's how it works!" card, with 5 picture layouts (sequence, beforeAfter, compare, causeEffect, labels) |
+| `DiscoveryStory.tsx` | `DiscoveryStory`: I guessed / I tried / My big discovery, on the "You did it!" screen and journal |
 | `ConfidenceBubble.tsx` | How sure Nudge is, in words, colour and a sure-o-meter |
 | `AIDisclosure.tsx` | First-launch intro and the line at the top of every chat (FR13) |
 | `ReadAloudButton.tsx` | "Read to me" with expo-speech |

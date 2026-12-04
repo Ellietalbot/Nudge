@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 import Storage from "expo-sqlite/kv-store";
 import { adoptFirstChild } from "./profiles";
-import { migrationV2, migrationV3, migrationV4, schema } from "./schema";
+import { migrationV2, migrationV3, migrationV4, migrationV5, schema } from "./schema";
 
 // Brings the database up to the current version. `user_version` remembers
 // which steps already ran, so each one runs once per phone.
@@ -28,7 +28,11 @@ export async function initDb(db: SQLiteDatabase) {
   if (version < 4) {
     await db.execAsync(migrationV4);
   }
-  await db.execAsync("PRAGMA user_version = 4;");
+  // v5 adds step_reflect.discovery_json.
+  if (version < 5) {
+    await db.execAsync(migrationV5);
+  }
+  await db.execAsync("PRAGMA user_version = 5;");
   // The child from the old setup screen becomes the first profile and keeps
   // their journal. Safe to run every launch: it only acts once.
   await adoptFirstChild(db, Storage.getItemSync("childName"));

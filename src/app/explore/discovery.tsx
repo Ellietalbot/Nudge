@@ -1,8 +1,10 @@
 import { bleed, Screen } from "@/components/screen";
-import { saveExploration } from "@/db/journal";
+import { countEntries, saveExploration } from "@/db/journal";
 import {
   Button,
+  DiscoveryStory,
   ErrorState,
+  SafetyCard,
   FoundItOut,
   IconCheck,
   Illustration,
@@ -17,7 +19,7 @@ import { ERROR_COPY } from "@/lib/error-copy";
 import { useExploration } from "@/lib/exploration-context";
 import { useProfiles } from "@/lib/profiles";
 import { gotItParams } from "@/lib/got-it";
-import { buildEntry } from "@/lib/journal-entry";
+import { buildEntry, storyOf } from "@/lib/journal-entry";
 import { success } from "@/lib/haptics";
 import { keepPhoto } from "@/lib/saved-photo";
 import { router } from "expo-router";
@@ -26,9 +28,10 @@ import { useEffect, useRef, useState } from "react";
 import { Animated, StyleSheet, View } from "react-native";
 
 /**
- * "You made a discovery!": the payoff after Reflect. Celebrates finishing all
- * five steps (never whether the guess was right), shows what they asked and
- * found out, and saves to the journal from here.
+ * "You did it, scientist!": the payoff after Reflect. Celebrates finishing all
+ * five steps (never whether the guess was right), tells the story of the
+ * discovery in parts (I guessed, I tried, My big discovery), and saves to the
+ * journal from here. "Explore something new" saves too, then starts over.
  */
 export default function Discovery() {
   const { messages, stepStarts, photoUri, safety, reset } = useExploration();
@@ -73,8 +76,15 @@ export default function Discovery() {
   }, [pop, ticks, stamp, reduceMotion]);
 
   // What to show: the same summary the journal will keep.
-  const summary = buildEntry(messages, stepStarts, null, safety);
-  const question = summary.childQuestion ?? summary.noticed ?? "My discovery";
+  const story = storyOf(buildEntry(messages, stepStarts, null, safety));
+  // "Discovery #N": this child's saved explorations, plus this one.
+  const [number, setNumber] = useState<number>();
+  useEffect(() => {
+    if (!active) return;
+    countEntries(db, active.id)
+      .then((n) => setNumber(n + 1))
+      .catch(() => {}); // no number is fine
+  }, [db, active]);
 
   async function save(then: "journal" | "explore") {
     if (saving) return; // a second tap while saving would save twice
@@ -111,10 +121,7 @@ export default function Discovery() {
           </Animated.View>
         </View>
         <Text variant="display" color={palette.white} align="center" accessibilityRole="header">
-          You made a discovery!
-        </Text>
-        <Text variant="reading" color={palette.white} align="center">
-          You asked, guessed, tested and found something out.
+          You did it, scientist!
         </Text>
       </View>
 
@@ -134,15 +141,17 @@ export default function Discovery() {
         >
           <FoundItOut large />
         </Animated.View>
-        <Text variant="label" color={palette.navyMuted}>My new discovery</Text>
-        <Text variant="heading">{question}</Text>
-        {summary.finding && (
-          <View style={[styles.found, { backgroundColor: steps[4].pale }]}>
-            <Text variant="label" color={steps[4].text}>What I found out</Text>
-            <Text variant="reading">{summary.finding}</Text>
-          </View>
-        )}
-        <View style={styles.ticks} accessible accessibilityLabel="All 5 steps done">
+        {/* A safety warning from any step stays with the discovery. */}
+        <DiscoveryStory
+          number={number}
+          {...story}
+          safetyNote={
+            safety !== "none" && safety !== "stop" ? (
+              <SafetyCard level={safety} compact />
+            ) : undefined
+          }
+        />
+        <View style={styles.ticks} accessible accessibilityLabel="All 5 steps complete">
           <View style={styles.tickRow} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
             {steps.map((s, i) => (
               <Animated.View
@@ -154,7 +163,7 @@ export default function Discovery() {
             ))}
           </View>
           <Text variant="label" color={palette.navyMuted} align="center" importantForAccessibility="no">
-            All 5 steps done!
+            All 5 steps complete!
           </Text>
         </View>
       </View>
@@ -164,7 +173,7 @@ export default function Discovery() {
       )}
       <View style={styles.actions}>
         <Button
-          label={saving ? "Saving…" : "Save to my journal"}
+          label={saving ? "Saving…" : "Save my discovery"}
           size="lg"
           fullWidth
           disabled={saving}
@@ -172,7 +181,7 @@ export default function Discovery() {
           onPress={() => save("journal")}
         />
         <Button
-          label="Save and ask something new"
+          label="Explore something new"
           variant="secondary"
           fullWidth
           disabled={saving}
@@ -214,7 +223,6 @@ const styles = StyleSheet.create({
     gap: space[3],
   },
   stamp: { position: "absolute", top: -14, right: space[4], zIndex: 1 },
-  found: { borderRadius: radius.md, padding: space[4], gap: space[1] },
   ticks: { gap: space[2], marginTop: space[1] },
   tickRow: { flexDirection: "row", justifyContent: "center", gap: space[3] },
   // Ink edge so the pale colours still read as shapes.

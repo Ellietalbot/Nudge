@@ -45,6 +45,9 @@ export type Step = {
   id: StepId;
   num: 1 | 2 | 3 | 4 | 5;
   label: string;
+  /** One-word name for spots where the step sits inside a sentence or under a small
+   *  circle ("You're on: Guess", "Still exploring · Learn"). Use `label` everywhere else. */
+  short: string;
   /** The child's sentence starter */
   prompt: string;
   /** Fill colour (circles, chips, progress) */
@@ -66,7 +69,8 @@ export const steps: readonly Step[] = [
   {
     id: "observe",
     num: 1,
-    label: "Observe",
+    label: "Look closely",
+    short: "Look",
     prompt: "I noticed",
     bg: "#3C9A57",
     fg: "#111827",
@@ -77,7 +81,8 @@ export const steps: readonly Step[] = [
   {
     id: "ask",
     num: 2,
-    label: "Ask",
+    label: "Wonder",
+    short: "Wonder",
     prompt: "I wonder",
     bg: "#F4A6C6",
     fg: "#111827",
@@ -88,7 +93,8 @@ export const steps: readonly Step[] = [
   {
     id: "hypothesize",
     num: 3,
-    label: "Guess!",
+    label: "Make a guess",
+    short: "Guess",
     prompt: "I think",
     bg: "#F8C93C",
     fg: "#111827",
@@ -99,7 +105,8 @@ export const steps: readonly Step[] = [
   {
     id: "investigate",
     num: 4,
-    label: "Investigate",
+    label: "Try it out",
+    short: "Try it",
     prompt: "I tried",
     bg: "#F2552C",
     fg: "#111827",
@@ -110,7 +117,8 @@ export const steps: readonly Step[] = [
   {
     id: "reflect",
     num: 5,
-    label: "Reflect",
+    label: "What I learned",
+    short: "Learn",
     prompt: "I learned",
     bg: "#2142E6",
     fg: "#FFFFFF",
