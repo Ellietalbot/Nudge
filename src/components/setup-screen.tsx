@@ -30,7 +30,7 @@ export default function SetupScreen({
   }
 
   return (
-    <Screen>
+    <Screen center>
       <Text variant="heading">Let’s get set up</Text>
       <Text variant="body">What’s your explorer’s first name?</Text>
       <TextField
