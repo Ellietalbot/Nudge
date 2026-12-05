@@ -1,56 +1,124 @@
-# Welcome to your Expo app 👋
+# Nudge
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+**Encouraging curiosity, one question at a time.**
 
-## Get started
+Nudge is an AI-powered mobile learning app that helps children (ages 6–8) explore the world, build critical thinking skills, and develop AI literacy through hands-on discovery.
 
-1. Install dependencies
+Instead of handing over answers, Nudge guides children through the scientific method: they notice, ask, guess, test their guess with a simple experiment, and then discover what it means.
 
+## Project Goals
+
+- Introduce children to AI in an age-appropriate, clearly disclosed way.
+- Encourage independent thinking and problem-solving.
+- Promote real-world exploration and hands-on learning.
+- Give parents, guardians, and teachers visibility into their children's learning.
+
+## Features
+
+- **AI-guided discovery:** Socratic prompts. Nudge asks questions and never gives the answer before the child has made a guess and tried an experiment.
+- **Photo or typed start:** take a photo of something interesting, or type what you found.
+- **Hands-on experiments:** short, safe activities with household items. Every experiment is checked by a validator before a child sees it (no heat, sharp tools, chemicals or tasting).
+- **Science journal:** each finished exploration is saved with its photo, guess, result and an illustrated discovery card.
+- **Multiple child profiles:** each child has a separate journal on a shared device.
+- **Parent dashboard (PIN-locked):** read every conversation, see time spent in the app today, and turn camera access on or off.
+- **Safety guardrails:** every reply carries a safety level (none, caution, ask an adult, do not touch, stop). Photos of people or private information get a "take a new picture" reply instead of a normal one.
+
+## How It Works
+
+1. **Look (Observe):** take a photo or type what you found. Nudge names it and asks what you notice.
+2. **Wonder (Ask):** decide what you want to find out.
+3. **Guess (Hypothesize):** build a guess from word chips.
+4. **Try it (Investigate):** do a simple experiment that tests your guess.
+5. **Discover (Reflect):** say what happened; Nudge explains the science and saves the exploration to your journal.
+
+## Technology Stack
+
+| Technology | Purpose |
+| --- | --- |
+| React Native + Expo (Expo Router) | Cross-platform app and navigation |
+| TypeScript | Application logic |
+| Claude API (claude-haiku-5-5) | Image understanding and the guided conversation, with structured (JSON schema) outputs |
+| Supabase Edge Function (`claude-proxy`) | Keeps the Claude API key on the server and forwards requests |
+| expo-sqlite | On-device journal, chat history, profiles and usage time |
+| expo-secure-store | Stores the parent PIN on the device |
+| expo-camera, expo-image-manipulator | Takes and resizes photos |
+| tsx | Runs the automated test scripts |
+
+## Getting Started
+
+### Prerequisites
+
+- Node.js (LTS) and npm
+- Expo Go on an iPhone or Android phone
+- A Supabase project and an Anthropic API key
+
+### Setup
+
+1. Install dependencies:
    ```bash
    npm install
    ```
-
-2. Start the app
-
+2. Create `.env` in this folder (it is git-ignored):
+   ```
+   EXPO_PUBLIC_SUPABASE_URL=https://<your-project>.supabase.co
+   EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<your publishable key>
+   ```
+3. Store the Claude key as a Supabase secret (it never goes in the app) and deploy the proxy:
+   ```bash
+   npx supabase secrets set ANTHROPIC_API_KEY=<your key>
+   npx supabase functions deploy claude-proxy
+   ```
+4. Start the app and scan the QR code with Expo Go:
    ```bash
    npx expo start
    ```
 
-In the output, you'll find options to open the app in a
+Never commit `.env` or API keys.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+## Testing
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+Offline tests (no API calls):
 
 ```bash
-npm run reset-project
+npx tsx scripts/test-validator.ts
+npx tsx scripts/test-journal-entry.ts
+npx tsx scripts/test-journal-save.ts
+npx tsx scripts/test-usage.ts
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+Prompt and safety tests (call Claude through the proxy):
 
-### Other setup steps
+```bash
+npx tsx --env-file=.env safety-tests/run.ts
+npx tsx --env-file=.env scripts/test-ask.ts
+npx tsx --env-file=.env scripts/test-investigate.ts
+npx tsx --env-file=.env scripts/test-reflect.ts
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+Add a case name to run one case, e.g. `scripts/test-investigate.ts ants`. Run prompt tests 2–3 times; model output varies.
 
-## Learn more
+## Child Safety and Privacy
 
-To learn more about developing your project with Expo, look at the following resources:
+- Journal entries, chats, photos and profiles stay on the device. Only the current step's request (resized photo or text plus the conversation so far) is sent to Claude through the proxy; nothing is stored on the server.
+- The child's name is never sent to Claude.
+- Nudge tells the child it is an AI, not a person.
+- No ads or third-party tracking.
+- The parent PIN is a local convenience gate, not a security boundary.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+These guardrails reduce risk but are not a guarantee of safety or regulatory compliance. Usability testing with minors requires parent or guardian consent and the child's assent.
 
-## Join the community
+## Project Status
 
-Join our community of developers creating universal apps.
+Nudge is a CSE 499 senior project (Ellie Talbot), tested on real phones through Expo Go. The full five-step exploration, journal, multiple profiles and parent dashboard are built and tested. Ages 2–5 and 9–12 versions, voice input, and App Store / Google Play releases are future work.
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+## Future Opportunities
+
+- Versions for ages 2–5 and 9–12.
+- Further refine AI safety guardrails using usability-testing findings.
+- Improve accessibility and usability through testing with families.
+- Expand caregiver resources and learning ideas.
+- Development builds and public distribution on iOS and Android.
+
+## Project Philosophy
+
+Technology should encourage children to explore the world, not replace the experience of discovering it. Nudge aims to make AI a learning companion that supports curiosity, creativity, and independent thinking.
